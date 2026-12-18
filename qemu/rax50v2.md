@@ -45,6 +45,9 @@ DTB (`d11mac`); the M2M's (45) is not wired, the board having one.
 - With icount the attach and the up take 1 s of the guest's time
   (`wlc_up: 0 (pub->up 1)`), and a run some seconds.
 
+`rax50v2/run.sh OUT CPIO DIR MMIOTRACE [boardx options]` does both, as
+Revèrbd's boards rax50v2, rt-ax56u and rt-ax56u-5g run it.
+
 ## Mapping the NVRAM
 
     pmap.py QEMU TRACES bcm63178-rev2/rax50v2/traces/mmio-cold-2g6/mmio-redacted.txt.gz \
@@ -82,8 +85,9 @@ the 5 GHz capture of the RT-AX56U, below.
 
 ## The RT-AX56U's chip
 
-The RT-AX56U's capture (wl 17.10.157, its BCM6755's two slices) answers the
-guest's reads as the RAX50v2's does. `rax50v2/rtax56u.py CAPTURE SLICE OUT`
+The RT-AX56U's capture (wl 17.10.157, its BCM6755's two slices,
+`bcm63178-rev2/rt-ax56u/traces/mmio-cold-bss/cold-bss.bin.gz`) answers the
+guest's reads as the RAX50v2's does. `rax50v2/rtax56u.py CAPTURE SLICE > OUT`
 makes an mmiotrace of a slice, 0 its 2.4 GHz WLAN0, 1 its 5 GHz WLAN1, for
 `pmap.py` or `boardx.py --trace`; `rax50v2/wlan1.py --slice 0` the 2.4 GHz
 NVRAM of the board's sb/0/ keys, as without it the 5 GHz one of its sb/1/.
