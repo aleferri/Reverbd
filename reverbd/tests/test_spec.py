@@ -47,7 +47,8 @@ class Boards(unittest.TestCase):
     def test_every_board_loads(self):
         for name in spec.boards():
             b = spec.Board(name)
-            self.assertIn(b.wl, b.chip_spec.wl, name)
+            if b.wl is not None:
+                self.assertIn(b.wl, b.chip_spec.wl, name)
 
     def test_run_line(self):
         b = spec.Board("hp-550")

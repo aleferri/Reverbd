@@ -14,7 +14,8 @@ line, `#` to the end of the line a comment (busfile.parse()).
         chip CHIP               a folder of chips/
         host HOST               the QEMU machine: qemu/HOST.md and HOST/,
                                 or pc, pmap's x86 guest (b43-tools/pmap/boot.sh)
-        wl VERSION              one of the chip's wl lines
+        wl VERSION              one of the chip's wl lines; none on a board for
+                                b43-next
         pci DEVID SUBVENDOR SUBID REVISION
         traces URL COMMIT       the b43-next-traces the paths are in
         capture PATH [TOOL ARGS...]     the capture the board's reads come
@@ -24,6 +25,8 @@ line, `#` to the end of the line a comment (busfile.parse()).
         nvram PATH [PREFIX]     the variables wl takes, the lines of PREFIX
         nvram-set KEY=VALUE ... more variables
         d11 ADDR COREREV        a chip with no bus.txt: the D11 to model
+        srom PATH               the board's SROM words (boardd.py --srom), in
+                                the board's folder
         set INPUT=VALUE[@READS] boardx.py's --set: an active permutation
         rand INPUT, rand-kind KIND, seed N      boardx.py's generator
         run COMMAND...          the host's run line, from its HOST.md, from
@@ -75,7 +78,7 @@ class Board:
         self.name, self.dir = name, os.path.join(BOARDS, name)
         self.sets, self.rands, self.rand_kinds, self.nvram_set = [], [], [], []
         self.seed = self.capture = self.dump = self.nvram = self.d11 = self.run = None
-        self.pci = self.traces = None
+        self.pci = self.traces = self.srom = self.wl = None
         for key, v in entries(os.path.join(self.dir, "board.txt")):
             if key in ("chip", "host", "wl"):
                 setattr(self, key, v[0])
@@ -93,6 +96,8 @@ class Board:
                 self.nvram_set += v
             elif key == "d11":
                 self.d11 = (int(v[0], 0), int(v[1], 0))
+            elif key == "srom":
+                self.srom = os.path.join(self.dir, v[0])
             elif key == "set":
                 self.sets += v
             elif key == "rand":
@@ -115,6 +120,8 @@ class Board:
             out += ["--bus", self.chip_spec.bus_path]
         elif self.d11:
             out += ["--d11", hex(self.d11[0]), "--corerev", str(self.d11[1])]
+        if self.srom:
+            out += ["--srom", self.srom]
         for s in self.sets:
             out += ["--set", s]
         for r in self.rands:

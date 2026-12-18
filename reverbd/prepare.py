@@ -120,7 +120,7 @@ def main():
             continue
         if not os.path.isdir(b.chip_spec.dir):
             problems.append(f"board {name}: no chip {b.chip}")
-        elif b.wl not in b.chip_spec.wl:
+        elif b.wl is not None and b.wl not in b.chip_spec.wl:
             problems.append(f"board {name}: {b.chip}'s wl.txt has no wl {b.wl}")
         if not os.path.exists(os.path.join(QEMU, f"{b.host}.md")) and b.host != "pc":
             problems.append(f"board {name}: no host {b.host} in qemu/")
