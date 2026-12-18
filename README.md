@@ -259,3 +259,10 @@ is not in the TX engine's model.
 - Speed. With 1 µs stretches an air second takes about a million round trips per node.
   Promises from the chip's next event, made deadlock-free with the frames on their way to
   it, would let idle stretches jump.
+
+
+## License
+
+`reverbd/` is under the GNU AGPL, version 3 or later (`LICENSE`). `qemu/` stays under the
+GNU GPL version 2 (`qemu/COPYING`), as QEMU's devices must be; its files carry their own
+notices. `b43-tools/` has its own license.

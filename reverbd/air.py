@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-#
-#   Copyright (C) 2026  b43-tools contributors
-#
-#   This program is free software; you can redistribute it and/or modify
-#   it under the terms of the GNU General Public License version 2
-#   as published by the Free Software Foundation.
-#
-#   This program is distributed in the hope that it will be useful,
-#   but WITHOUT ANY WARRANTY; without even the implied warranty of
-#   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#   GNU General Public License for more details.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026  b43-tools contributors
 """Revèrbd's air: the one medium the nodes' virtual chips transmit on, each
 node a board process (boardd.py --air, airport.py) with its own clock. The
 air keeps those clocks together, conservatively, so that no chip ever runs

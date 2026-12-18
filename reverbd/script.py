@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-#
-#   Copyright (C) 2026  b43-tools contributors
-#
-#   This program is free software; you can redistribute it and/or modify
-#   it under the terms of the GNU General Public License version 2
-#   as published by the Free Software Foundation.
-#
-#   This program is distributed in the hope that it will be useful,
-#   but WITHOUT ANY WARRANTY; without even the implied warranty of
-#   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#   GNU General Public License for more details.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026  b43-tools contributors
 """A Revèrbd run from a Lua script: the topology, the events, what must
 happen. The script runs once, to declare; its event functions run in the
 air at their times, every node stopped there.

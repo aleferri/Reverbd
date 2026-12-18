@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-#
-#   Copyright (C) 2026  b43-tools contributors
-#
-#   This program is free software; you can redistribute it and/or modify
-#   it under the terms of the GNU General Public License version 2
-#   as published by the Free Software Foundation.
-#
-#   This program is distributed in the hope that it will be useful,
-#   but WITHOUT ANY WARRANTY; without even the implied warranty of
-#   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#   GNU General Public License for more details.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026  b43-tools contributors
 """Revèrbd's phase 1: a folder for every chip of b43-next-traces, and the
 check of the boards' folders.
 
