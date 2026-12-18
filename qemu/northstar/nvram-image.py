@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Put an nvram into a DD-WRT Northstar kernel Image at ram_nvram_buf, where
 the kernel looks for one before the flash, as the CFE leaves it.
 

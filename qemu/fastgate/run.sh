@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # A BCA 4.16 kernel with the FASTGate's dhd chain on the bcm63138 board:
 # DIR/console.log, DIR/unimp.log (the accesses to unmodelled registers).
 #

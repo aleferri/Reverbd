@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """wl-mmio-trap records (28 bytes, big-endian: ts_ns, seq, addr, val, aux,
 op, cpu, pad; aux's low byte the width in bytes) as a Linux mmiotrace of a
 window at BASE, the format b43-tools/interpreter/replay.py reads. Marks become MARK

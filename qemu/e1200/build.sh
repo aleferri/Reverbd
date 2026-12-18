@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # The Linksys E1200's kernel, wl and a root filesystem for the bcm4704
 # machine, from the E1200's GPL release (e1200_v1.0.04.001_us.tar.gz):
 #

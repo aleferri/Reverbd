@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # init.c's run for each nvram variant, two at a time, stopped at the end of
 # bss up (mark 7): OUT/NAME/events (wlops.py), OUT/NAME/access.log.gz.
 #

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # OUT/zImage.NAME: build.sh's Image with an nvram at ram_nvram_buf, where the
 # kernel takes it before any flash, compressed by zimage.sh.
 #

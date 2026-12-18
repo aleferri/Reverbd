@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The guest's shell on QEMU's serial socket, one command at a time:
 
     drive.py SOCKET LOG CMD...

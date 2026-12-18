@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The D6220's CFE ROM with the board's NVRAM at 0x580, as the NAND's first
 block is at 0x18000000 for kerSysEarlyFlashInit():
 

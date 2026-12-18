@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * mark N: reads BAR0 0x3f00 + 4 * N of the board at 0000:02:00.0
  * (ChipCommon's ID space), which marks step N in its access log as

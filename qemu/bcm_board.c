@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * A Broadcom wireless board for QEMU, served by b43-tools/interpreter/boardd.py.
  *

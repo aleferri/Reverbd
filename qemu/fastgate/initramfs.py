@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The initramfs for the FASTGate's dhd on the bcm63138 board:
 
     initramfs.py ASUS FASTGATE OUT [--ko FILE]... [--init FILE] [--fastgate-bdmf]

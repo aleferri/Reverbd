@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # The bcm63178 machine's WLAN window against a capture: a bare-metal guest
 # (smoke.c) makes wl's first reads (chipid, EROM, PHY version, radio
 # revision and id) through boardx.py's replay and prints them on UART0.

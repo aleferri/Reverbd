@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # A zImage of IMAGE with build.sh's decompressor (OUT/zimage): IMAGE
 # compressed as the tree's piggy.xzkern, at the lowest preset, linked as the
 # tree links it. No tree, no make: a few seconds, and runs side by side.

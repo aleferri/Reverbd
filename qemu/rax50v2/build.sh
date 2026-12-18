@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # The RAX50v2 guest for pmap.py --rax50v2 (rax50v2.md), into OUT:
 #
 #   build.sh KBUILD WLSHIM_KO NVRAM OUT

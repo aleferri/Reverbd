@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * A FullMAC Broadcom chip's own CPU for QEMU: the dongle's side of a
  * bcm-board, served by b43-tools/interpreter/dongled.py.

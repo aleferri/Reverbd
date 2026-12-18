@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* What bdmf's framework headers take from the Linux bdmf_system.h, without
  * the kernel's: the stub reads none of these, and the structures that end in
  * them it pads (rdpa_stub.c). */

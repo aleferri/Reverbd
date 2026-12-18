@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The writes that matter in a boardx.py log of init.c's run, by step
 (init.c's marks, reads of BAR0 0x3f00 + 4 * N): PHY registers (P), radio
 (R), HT-PHY tables (T id:offset), shared memory (S, routing 1, by byte

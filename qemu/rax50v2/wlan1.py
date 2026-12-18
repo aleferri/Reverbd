@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The RAX50v2 guest's NVRAM for a WLAN1, the 5 GHz core of a two-core BCA
 SoC (BCM6755: devid 0x4492): the RAX50v2.nvm with another board's sb/1/
 keys as sb/0/, in place of or beside its own, devid 0x4492 and the locale

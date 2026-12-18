@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # The E1200's kernel and wl on QEMU's bcm4704 machine, with a board behind
 # its PCI core that boardx.py serves from a capture:
 #

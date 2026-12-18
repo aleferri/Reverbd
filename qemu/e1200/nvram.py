@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The E1200 kernel's NVRAM for the bcm4704 machine: the 64 KiB at the top
 of its RAM, where prom_init() takes it from as the CFE leaves it.
 

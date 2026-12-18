@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """A bdmf type's attribute descriptors, and those of the aggregates they
 name, as an ARM module holds them: its data and relocations, not its code.
 

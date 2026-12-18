@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * The link to a board served by b43-tools/interpreter/boardd.py: the protocol of
  * bcm_board.c, for a device on any bus. See bcm_board_link.c.

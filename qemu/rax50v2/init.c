@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * init for the RAX50v2 on the bcm63178 QEMU board: the steps of the
  * mmio-cold-2g6 capture's "wlshim load", which with wlshim's up=1 are the

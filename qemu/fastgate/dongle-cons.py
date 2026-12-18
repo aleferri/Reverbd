@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """
 The 4366c0 dongle's RTE console through its RAM file (bcm-dongle's
 memory-backend-file, share=on), as dhd's console reads and writes it.

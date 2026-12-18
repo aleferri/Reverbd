@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Bare-metal smoke test of the bcm63178 machine's WLAN window: the first
  * reads wl makes, through boardd.py's replay, printed on UART0. */
 #include <stdint.h>

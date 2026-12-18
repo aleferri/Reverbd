@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """What a variant changes in the writes against a base (wlops.py events):
 per step, the events aligned (difflib), changed values grouped by kind and
 address, insertions and deletions counted. Step 7, which a run stops in, is

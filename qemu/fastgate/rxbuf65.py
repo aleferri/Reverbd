@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """
 A receive buffer of the 4366c0's D11 core (rev 65), as hex for
 msgbufhost.py's `rx FIFO HEX`: 48 bytes of RX header, the PLCP's 6 bytes,

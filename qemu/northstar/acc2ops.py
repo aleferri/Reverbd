@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """A boardx.py access log as mmio2ops-style ops, the format b43-next's
 test/phy_ht/ht-trace takes as its read oracle, so that b43 runs on the
 reads wl got: PHY (tables through 0x72-0x74 as plain PHY ops), RAD (the

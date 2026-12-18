@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # build.sh BDMF OUT: rdpa_stub.ko from rdpa_stub.c, with bdmf's headers from
 # BDMF (the ASUS 63138 GPL's bcmdrivers/opensource/char/bdmf/impl1).
 # CC is an ARMv7 Linux C compiler (default: zig's, through python's ziglang).

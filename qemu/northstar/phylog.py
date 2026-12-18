@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """PHY registers and HT-PHY tables in a boardx.py access log: the accesses
 through the PHY's address/data ports (0x3FC/0x3FE, a 32-bit write of 0x3FC
 carrying the data in its high half) and, behind PHY 0x072 = table id << 10 |

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The RAX50v2 guest's initramfs, a newc cpio, from build.sh's DIR:
 DIR/init as /init, the modules DIR/modules lists (FILE PARAMS a line) as
 /lib/modules/FILE in that order, and DIR/RAX50v2.nvm as

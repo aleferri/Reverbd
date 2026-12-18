@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # The guest for the bcm4708 board: DD-WRT's Northstar kernel with an
 # initramfs of init.c and wl.ko built from the same tree, as OUT/Image; the
 # tree's decompressor objects and link (OUT/zimage) for zimage.sh, and

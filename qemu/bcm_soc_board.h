@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * A Broadcom SoC's integrated wireless, served by b43-tools/interpreter/boardd.py:
  * see bcm_soc_board.c.

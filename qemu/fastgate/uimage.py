@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """A stripped BCA vmlinux as a uImage QEMU loads at 0x8000, the kernel's
 physical start (PHYS_OFFSET 0, TEXT_OFFSET 0x8000), with ATAGs:
 

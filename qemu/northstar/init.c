@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * init for the BCM4708 QEMU board: the steps of the R6400 captures
  * (cold-attach.sh) on wl's ioctls: insmod wl.ko, ap 1, bw_cap 2g 3 for a

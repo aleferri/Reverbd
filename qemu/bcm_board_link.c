@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * The link to a Broadcom wireless board served by b43-tools/interpreter/boardd.py.
  *

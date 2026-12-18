@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """A chip's SROM variables as the D6220's wl reads them from
 /etc/wlan/bcmCHIP_vars.bin when the chip has no SROM or OTP: name=value
 strings, each ending in a NUL, and a NUL at the end. The variables come

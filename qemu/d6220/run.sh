@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # The D6220's kernel and wl on the bcm63268 board with a board on its PCIe
 # port (bcm-board) at 0000:02:00.0, served by b43-tools/pmap/boardx.py from a capture:
 # DIR/console.log, DIR/access.log (boardx's log), DIR/report.txt.

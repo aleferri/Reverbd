@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 @ wfd.ko's exports for dhd, without the Runner: wfd's own init sets up
 @ RDPA objects, which need rdpa.ko and the Runner, and BUG()s in bdmf
 @ without them. wfd_bind and wfd_registerdevice fail (-1), so that dhd
