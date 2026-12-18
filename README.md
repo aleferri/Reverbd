@@ -67,7 +67,7 @@ board's options with the bus.
 | rt-ac56u      | bcm43217-rev0 | northstar | 7.14.164.18   | untried: corerev 30, phase 1 beacons        |
 | hp-2230       | bcm43142-rev1 | pc        | 6.30.223.271  | yes: corerev 33, no bus.txt (capture only)  |
 | r7000         | bcm4360-rev3  | northstar | 7.14.164.18   | no: corerev 42 has no TX engine model       |
-| askey-rtv1907 | bcm43664-rev4 | fastgate  | 10.10.122.309 | no: corerev 65 has no TX engine model       |
+| askey-rtv1907 | bcm43664-rev4 | fastgate  | 10.10.122.309 | no: corerev 65 receives no frame yet        |
 
 The chips 43602 and 4352 have traces but no board that boots them yet.
 
@@ -243,19 +243,24 @@ is not in the TX engine's model.
 ## Open
 
 - Corerev 40+:
-  - The PHY control word's encoding is unknown, so rate and air time are too. The air
-    takes the TX engine's end and the requirement of 6 Mb/s.
+  - The PHY control word's encoding is unknown before corerev 65, so rate and air time
+    are too. The air takes the TX engine's end and the requirement of 6 Mb/s. Corerev
+    65's TX engine gives its word (encoding in bits 1:0, width in 15:14) and the PPDU
+    as the PHY sends it.
   - The R7000's chip has no TX engine model.
+  - Corerev 65 transmits frames and A-MPDUs, but its ucode's receive path is modelled
+    only up to a frame's classification (b43-tools' interpreter/STATUS.md).
 - RX status. The receive engine gets the PHY's RX status words as zeros. A model of them
   from the power at the antenna is still to be derived.
-- A-MPDU. It is not known whether `sent` holds an A-MPDU's delimiters.
+- A-MPDU. Before corerev 65 it is not known whether `sent` holds an A-MPDU's
+  delimiters. Corerev 65's holds them, with the HT-SIG's aggregation bit.
 - Half duplex is the chip's. The air does not count a receiver's own transmissions
   against its reception.
 - Preamble loss. A frame whose preamble is lost reaches the chip with a bad FCS instead
   of not at all. There is no capture effect.
-- FullMAC. With `dongled.py --psm 65` the dongle's D11 runs its ucode, but corerev 65
-  has no TX engine model, and dongled skips the firmware's idle time, which the air's
-  clocks cannot follow.
+- FullMAC. With `dongled.py --psm 65` the dongle's D11 runs its ucode and sends its
+  frames, but dongled has no `--air` and skips the firmware's idle time, which the
+  air's clocks cannot follow.
 - Speed. With 1 µs stretches an air second takes about a million round trips per node.
   Promises from the chip's next event, made deadlock-free with the frames on their way to
   it, would let idle stretches jump.

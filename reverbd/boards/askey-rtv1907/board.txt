@@ -1,6 +1,6 @@
 # The FASTGate's BCM43664 (4366c0), FullMAC: dhd on the bcm63138 and the firmware on
 # bcm-dongle (qemu/fastgate.md). Its D11 runs its ucode with dongled.py --psm 65, but
-# corerev 65 has no TX engine model and dongled skips idle time: no run line on the air yet.
+# corerev 65 receives no frame yet and dongled skips idle time: no run line on the air yet.
 chip bcm43664-rev4
 host fastgate
 wl 10.10.122.309
