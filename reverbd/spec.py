@@ -21,10 +21,12 @@ line, `#` to the end of the line a comment (busfile.parse()).
         capture PATH [TOOL ARGS...]     the capture the board's reads come
                                 from; with a tool, the command that writes
                                 its mmiotrace, {file} the capture
-        dump PATH               an efw-bpdump dump in place of a capture
+        dump PATH               an efw-bpdump dump in place of a capture: {trace}
+        d11-efw PATH            with a dump, the chip's own firmware's trace of its
+                                D11 core (boardd.py --d11-efw)
         nvram PATH [PREFIX]     the variables wl takes, the lines of PREFIX
         nvram-set KEY=VALUE ... more variables
-        d11 ADDR COREREV        a chip with no bus.txt: the D11 to model
+        d11 ADDR COREREV        the D11 to model, where the chip's bus.txt has none
         srom PATH               the board's SROM words (boardd.py --srom), in
                                 the board's folder
         set INPUT=VALUE[@READS] boardx.py's --set: an active permutation
@@ -78,6 +80,7 @@ class Board:
         self.name, self.dir = name, os.path.join(BOARDS, name)
         self.sets, self.rands, self.rand_kinds, self.nvram_set = [], [], [], []
         self.seed = self.capture = self.dump = self.nvram = self.d11 = self.run = None
+        self.d11_efw = None
         self.pci = self.traces = self.srom = self.wl = None
         for key, v in entries(os.path.join(self.dir, "board.txt")):
             if key in ("chip", "host", "wl"):
@@ -90,6 +93,8 @@ class Board:
                 self.capture = (v[0], v[1:])
             elif key == "dump":
                 self.dump = v[0]
+            elif key == "d11_efw":
+                self.d11_efw = v[0]
             elif key == "nvram":
                 self.nvram = tuple(v)
             elif key == "nvram_set":
@@ -114,11 +119,11 @@ class Board:
 
     def board_args(self):
         """boardx.py's options for the board: the chip's bus, the D11 where
-        the chip has no bus file, the active permutations."""
+        the chip's bus has none, the active permutations."""
         out = []
         if self.chip_spec.bus_path:
             out += ["--bus", self.chip_spec.bus_path]
-        elif self.d11:
+        if self.d11 and not (self.chip_spec.bus and "d11" in self.chip_spec.bus.chip):
             out += ["--d11", hex(self.d11[0]), "--corerev", str(self.d11[1])]
         if self.srom:
             out += ["--srom", self.srom]

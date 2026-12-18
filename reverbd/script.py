@@ -25,7 +25,7 @@ air at their times, every node stopped there.
 
 Each node is its board's folder (boards/BOARD/board.txt): the run line with
 --air and --node added to the board's options, the capture made into an
-mmiotrace in OUT/NODE/ first. A node's guest runs the commands of sh()
+mmiotrace in OUT/NODE/ first, or its dump given as it is. A node's guest runs the commands of sh()
 when its agent (reverbd/agent/agent.c) takes them from the board's mailbox; what
 they print and their exit status come back the same way. --manual starts
 nothing and waits for the nodes to connect to OUT/air.sock; --dry-run
@@ -181,7 +181,11 @@ class Run:
         for name, (board, boot) in self.nodes.items():
             d = os.path.join(out, name)
             trace = os.path.join(d, "capture.mmiotrace")
-            make = None
+            make, extra = None, []
+            if board.dump:
+                trace = os.path.join(traces, board.dump)
+            if board.d11_efw:
+                extra = ["--d11-efw", os.path.join(traces, board.d11_efw)]
             if board.capture:
                 path, tool = board.capture
                 src = shlex.quote(os.path.join(traces, path))
@@ -189,7 +193,8 @@ class Run:
                 if words[0].endswith(".py"):
                     words.insert(0, "python3")
                 make = " ".join(words) + " > " + shlex.quote(trace)
-            yield name, d, make, board.command(trace, d, ["--air", sock, "--node", name], boot)
+            yield name, d, make, board.command(trace, d, [*extra, "--air", sock, "--node", name],
+                                               boot)
 
     def check(self):
         failed = 0
