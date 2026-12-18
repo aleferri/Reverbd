@@ -1,0 +1,12 @@
+# An HP BCM43228 card (subsystem 103c:182c) in pmap's x86 guest, for
+# b43-next as an AP (b43-tools/pmap/build-guest-b43.sh, GUEST=). The SROM is
+# the 220 words wl reads from the OTP's word 0x18 on, its MAC address
+# replaced by 02:00:00:43:22:28 and the CRC made again. The capture answers
+# what the models leave: wl's attach and first up.
+chip bcm43228-rev0
+host pc
+pci 0x4359 0x103c 0x182c 0
+traces https://github.com/aleferri/b43-next-traces 73e153908b2bb71dd62f55073c0fd0e66d5f47ee
+capture bcm43228-rev0/hp-182c/traces/mmio-attach/attach.txt.gz zcat {file}
+srom srom.txt
+run PCIE=1 b43-tools/pmap/boot.sh qemu-system-x86_64 {trace} device-id=0x4359,subsys-vendor=0x103c,subsys-id=0x182c,revision=0 {dir} {board}

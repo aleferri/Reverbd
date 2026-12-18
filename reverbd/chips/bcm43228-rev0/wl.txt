@@ -1,0 +1,3 @@
+# no wl attaches this chip here yet
+
+captured hp-182c driver=6.30.223.248 ucode=832.122 corerev=30 deviceid=0x4359
