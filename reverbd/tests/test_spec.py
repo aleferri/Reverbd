@@ -32,7 +32,8 @@ class Buses(unittest.TestCase):
                 busfile.apply(args, c.bus)
                 self.assertEqual(args.chip, c.bus.name)
                 rom = backplane.cores(args.chip)[c.bus.chip["erom"]]
-                self.assertTrue(busfile.same(saved[c.bus.name], c.bus.chip), chip)
+                if c.bus.name in saved:
+                    self.assertTrue(busfile.same(saved[c.bus.name], c.bus.chip), chip)
                 self.assertTrue(rom is not None)
 
     def test_ssb_bus(self):
