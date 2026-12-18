@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# init for the RT-AC56U's firmware on the bcm4708 board: wl as an AP on
+# CHANSPEC (6 by default), a TCP sink on port 5001, WAIT seconds of air.
+# Before each step after insmod it reads BAR0 0x3f00 + 4 * N, which marks
+# step N in the board's access log, as ../northstar/init.c:
+#   1 ap, 2 bw_cap, 3 chanspec, 4 up, 5 ssid, 6 bss up, 7 on the air, 8 done.
+export PATH=/bin:/usr/sbin LD_LIBRARY_PATH=/lib
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /tmp
+mknod /dev/null c 1 3
+mknod /dev/mem c 1 1
+. /etc/env
+IF=eth0
+BAR=$(cut -d' ' -f1 /sys/bus/pci/devices/0001:01:00.0/resource | head -1)
+mark() { devmem $(printf 0x%x $((BAR + 0x3f00 + 4 * $1))) 32 > /dev/null; }
+
+for m in emf igs dpsta wl; do insmod /lib/modules/$m.ko; done
+mark 1; wl -i $IF ap 1
+mark 2; wl -i $IF bw_cap 2g 3
+mark 3; wl -i $IF chanspec ${CHANSPEC:-6}
+mark 4; wl -i $IF up
+mark 5; wl -i $IF ssid reverbd
+mark 6; wl -i $IF bss up
+ifconfig $IF 192.168.50.1 netmask 255.255.255.0 up
+echo "chanspec $(wl -i $IF chanspec), $(wl -i $IF revinfo | grep ucoderev)"
+epi_ttcp -r -s -p 5001 > /tmp/ttcp.log 2>&1 &
+mark 7
+sleep ${WAIT:-10}
+wl -i $IF counters
+cat /tmp/ttcp.log
+mark 8
+echo reverbd-done
+while :; do sleep 3600; done

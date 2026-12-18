@@ -1,0 +1,13 @@
+# The RT-AC56U's 2.4 GHz BCM43217 on the router's own firmware, kernel and wl
+# (qemu/asuswrt.md): ASUSWRT is the directory of trx.py's output, uImage.ac56u made by
+# kernel.py with the board's variables, initramfs.gz by initramfs.sh (CHANSPEC=5l for
+# b43-next#54's HT40+ on channel 5).
+chip bcm43217-rev0
+host asuswrt
+wl 6.37.14.126
+pci 0xa8db 0x14e4 0x0646 0
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+capture bcm43217-rev0/rt-ac56u/traces/mmio-attach/attach-spinq-2g6l-40.bin.gz qemu/northstar/wmt2mmiotrace.py {file} 0x08000000 0x4000
+nvram bcm43217-rev0/rt-ac56u/nvram.txt 0:
+nvram-set boardrev=0x1100 boardtype=0x0646 devpath0=pci/1/1 0:macaddr=02:00:00:43:21:01 wl_ifnames=eth0 wl0_igs=0
+run qemu/asuswrt/run.sh $ASUSWRT/uImage.ac56u $ASUSWRT/initramfs.gz {dir} {trace} {board}

@@ -42,7 +42,8 @@ The patch adds the Kconfig and meson entries of the devices and of the
 machines, and keeps the build from unpacking the
 EDK2 images, which the `+ds` tarball does not have. `bcm4708` is a Broadcom Northstar SoC with
 its three PCIe hosts, on which DD-WRT's kernel and `wl` drive a board behind
-PCIe 0 (`bus=pcie0`): `northstar.md` and `northstar/`. `bcm63268` is the
+PCIe 0 (`bus=pcie0`): `northstar.md` and `northstar/`; so do the RT-AC56U's
+own kernel and `wl`: `asuswrt.md` and `asuswrt/`. `bcm63268` is the
 Netgear D6220's SoC with its PCIe host, on which the D6220's own kernel and
 `wl` drive a board behind it (`bus=pcie0`): `d6220.md` and `d6220/`.
 `bcm63138` is the SoC of the Fastweb FASTGate (Askey RTV1907), on which a
