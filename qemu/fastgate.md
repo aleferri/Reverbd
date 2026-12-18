@@ -106,14 +106,14 @@ tries, `No Broadcom PCI device enumerated!`.
 
 ## The 4366c0
 
-`interpreter/backplane.py`'s `43664` is the FASTGate's chip as trace-tools'
+`b43-tools/interpreter/backplane.py`'s `43664` is the FASTGate's chip as trace-tools'
 `efw-bpdump -u` read it after dhd let it go (b43-next-traces,
 `bcm43664-rev4/askey-rtv1907/bpdump`): its EROM word for word, ChipCommon,
 the PMU as a core of its own with its tables, SYSMEM's banks, its ROM and
 RAM behind BAR2. The dump answers the registers no model does (`--dump`,
 bpdump.py), `--rom` gives the ROM's contents:
 
-    pmap/boardx.py --socket board.sock --chip 43664 --dump after-dhd.txt \
+    b43-tools/pmap/boardx.py --socket board.sock --chip 43664 --dump after-dhd.txt \
         --rom rom.bin --log acc.log --report report.txt &
     QEMU=... fastgate/run.sh uImage initramfs.gz nvram.bin RUN \
         -device bcm-board,bus=pcie0,socket=board.sock,device-id=0x4365,\
@@ -149,12 +149,12 @@ the adjustment to 0x240000, the RTV1907VWC3 map.
 ## The dongle
 
 `bcm-dongle` runs the 4366c0's own CPU on the same chip: the ROM at 0, the
-RAM at 0x200000, the backplane served by `interpreter/dongled.py`, the GIC
+RAM at 0x200000, the backplane served by `b43-tools/interpreter/dongled.py`, the GIC
 at the CA7's third region, 0x18310000, its base the CPU's CBAR. The RAM is
-what dhd left (`pmap/acc2ram.py` from boardx's log):
+what dhd left (`b43-tools/pmap/acc2ram.py` from boardx's log):
 
-    pmap/acc2ram.py acc.log 0x200000 0x400000 ram.bin
-    interpreter/dongled.py --socket dongle.sock --chip 43664 --dump after-dhd.txt \
+    b43-tools/pmap/acc2ram.py acc.log 0x200000 0x400000 ram.bin
+    b43-tools/interpreter/dongled.py --socket dongle.sock --chip 43664 --dump after-dhd.txt \
         --rom rom.bin --efw full.txt.gz --log dongle.log --console console.txt &
     qemu-system-arm -machine bcm-dongle,socket=dongle.sock,memory-backend=ram,\
     gic-base=0x18310000,low-ram=0x100 \
@@ -182,12 +182,12 @@ mailbox data and the console's input to a host that has.
 ## The dongle's host
 
 With `--host CMDS` dongled.py is the dongle's host as well: brcmfmac's
-msgbuf on the five common rings (`interpreter/msgbufhost.py`), the PCIe2
-core's memory-to-memory channels that move them (`interpreter/m2m.py`), and
+msgbuf on the five common rings (`b43-tools/interpreter/msgbufhost.py`), the PCIe2
+core's memory-to-memory channels that move them (`b43-tools/interpreter/m2m.py`), and
 the D11 core's DMA of rev 65 around the efw replay
-(`interpreter/d11dma65.py`):
+(`b43-tools/interpreter/d11dma65.py`):
 
-    interpreter/dongled.py --socket dongle.sock --chip 43664 --dump after-dhd.txt \
+    b43-tools/interpreter/dongled.py --socket dongle.sock --chip 43664 --dump after-dhd.txt \
         --rom rom.bin --efw full.txt.gz --host host.cmd --host-log host.log \
         --d11-log d11.log --log dongle.log --console console.txt &
 
@@ -210,7 +210,7 @@ The D11's reads still come from efw-full in its order: past the scan the
 firmware's own state and the replay part, and the longer a run the less it
 follows (the PHY's calibrations time out, a join stops after its probes).
 With `--psm 65` the D11 core runs the ucode the firmware uploads instead
-(`interpreter/efwpsm.py`, STATUS.md's "Core revision 65"), the replay left
+(`b43-tools/interpreter/efwpsm.py`, its STATUS.md's "Core revision 65"), the replay left
 to the PHY, the radio and the registers the virtual chip has no meaning
 for.
 

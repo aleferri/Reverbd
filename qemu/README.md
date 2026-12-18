@@ -4,10 +4,12 @@ qemu: a Broadcom board as a PCI device
 `bcm_board.c` is a QEMU PCI device with a board's IDs and BAR0 size that
 knows nothing of the chip: BAR0, the vendor part of the configuration space
 and the passing of the virtual clock go to a board served on a UNIX socket
-(`interpreter/boardd.py`), and the board's interrupt line comes back with
-every reply. Before its reply the board may read and write the guest's
-memory, as the chip's DMA engines do. A driver in the guest, b43 or wl, runs
-on the board as on the card. The protocol is at the head of `bcm_board.c`.
+(`b43-tools/interpreter/boardd.py`), and the board's interrupt line comes
+back with every reply. Before its reply the board may read and write the
+guest's memory, as the chip's DMA engines do. A driver in the guest, b43 or
+wl, runs on the board as on the card. The protocol is at the head of
+`bcm_board.c`. `b43-tools/` is the submodule; the hosts' scripts take
+another checkout from `$B43_TOOLS`.
 
 It is for QEMU 8.2.2, Ubuntu's source (`qemu_8.2.2+ds.orig.tar.xz`):
 
@@ -50,7 +52,7 @@ PCIe 0, with BAR2, the dongle's memory (`bar2-size`): `fastgate.md` and
 peripheral UART, `bcm63xx_uart.c`.
 `bcm-dongle` is a FullMAC chip's own CPU, a Cortex-A7 with the chip's ROM
 and RAM, whose backplane is served on a UNIX socket as the board's is
-(`interpreter/dongled.py`, `bcm_board_link.c`'s protocol at backplane
+(`b43-tools/interpreter/dongled.py`, `bcm_board_link.c`'s protocol at backplane
 addresses): the 4366c0's firmware boots on it, `fastgate.md`.
 `bcm4704` is a Silicon Backplane router SoC with its PCI core in host mode,
 on which the Linksys E1200's linux-2.4 kernel and `wl` 5.60.120.19 drive a

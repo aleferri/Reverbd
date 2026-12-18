@@ -1,5 +1,5 @@
 /*
- * A Broadcom SoC's integrated wireless, served by interpreter/boardd.py:
+ * A Broadcom SoC's integrated wireless, served by b43-tools/interpreter/boardd.py:
  * see bcm_soc_board.c.
  *
  * This work is licensed under the terms of the GNU GPL, version 2 or later.

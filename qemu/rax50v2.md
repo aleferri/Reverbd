@@ -34,7 +34,7 @@ addresses wl writes are then the same in every run.
         -initrd CPIO -nographic -no-reboot \
         -append "console=ttyAMA0,115200 earlycon keep_bootcon maxcpus=1 rdinit=/init SETTLE=1"
 
-with `pmap/boardx.py --socket S --trace mmio-cold-2g6 --bar-size 0x1000000
+with `b43-tools/pmap/boardx.py --socket S --trace mmio-cold-2g6 --bar-size 0x1000000
 --d11-offset 0x1000` serving the WLAN. SPI 46 is the D11 MAC's line in the
 DTB (`d11mac`); the M2M's (45) is not wired, the board having one.
 

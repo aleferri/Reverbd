@@ -1,0 +1,4 @@
+[submodule "b43-tools"]
+	path = b43-tools
+	url = https://github.com/aleferri/b43-tools.git
+	branch = vchip

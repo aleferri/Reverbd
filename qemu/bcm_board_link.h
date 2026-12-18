@@ -1,5 +1,5 @@
 /*
- * The link to a board served by interpreter/boardd.py: the protocol of
+ * The link to a board served by b43-tools/interpreter/boardd.py: the protocol of
  * bcm_board.c, for a device on any bus. See bcm_board_link.c.
  *
  * This work is licensed under the terms of the GNU GPL, version 2 or later.

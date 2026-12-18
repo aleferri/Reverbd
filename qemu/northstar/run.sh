@@ -1,6 +1,6 @@
 #!/bin/sh
 # A guest on the bcm4708 board with a board on PCIe 0 (bcm-board), the
-# R6400's 2.4 GHz radio at 0001:01:00.0, served by pmap/boardx.py from a
+# R6400's 2.4 GHz radio at 0001:01:00.0, served by b43-tools/pmap/boardx.py from a
 # capture: DIR/console.log, DIR/access.log (boardx's log), DIR/report.txt.
 #
 #   run.sh ZIMAGE DIR MMIOTRACE [boardd options]
@@ -14,7 +14,7 @@
 # make up for the time it took. TIMEOUT (seconds, default 900) ends it.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-TOOLS=$(cd "$HERE/../.." && pwd)
+TOOLS=$(cd "${B43_TOOLS:-$HERE/../../b43-tools}" && pwd)
 QEMU=${QEMU:-qemu-system-arm}
 ZIMAGE=$1 DIR=$2 TRACE=$3
 shift 3

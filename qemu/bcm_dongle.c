@@ -1,6 +1,6 @@
 /*
  * A FullMAC Broadcom chip's own CPU for QEMU: the dongle's side of a
- * bcm-board, served by interpreter/dongled.py.
+ * bcm-board, served by b43-tools/interpreter/dongled.py.
  *
  * A Cortex-A7 with the chip's ROM at 0 (rom-size bytes, -device loader puts
  * its contents) and its RAM, the machine's memory, at ram-base. Everything

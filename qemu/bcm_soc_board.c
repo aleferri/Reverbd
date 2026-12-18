@@ -1,5 +1,5 @@
 /*
- * A Broadcom SoC's integrated wireless, served by interpreter/boardd.py.
+ * A Broadcom SoC's integrated wireless, served by b43-tools/interpreter/boardd.py.
  *
  * The SoC maps the WLAN's backplane whole (the BCM63178's 16 MiB at
  * 0x84000000): one MMIO region of size bytes and one interrupt line, which

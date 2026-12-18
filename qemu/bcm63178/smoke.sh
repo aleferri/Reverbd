@@ -18,7 +18,7 @@ $cc -march=armv7-a+sec+fp -marm -mgeneral-regs-only -O2 -ffreestanding \
 	-nostdlib -fno-pic -no-pie -static -fno-stack-protector \
 	-T "$here/smoke.ld" -Wl,--no-warn-rwx-segments -o "$out/smoke.elf" "$here/smoke.c"
 rm -f "$out/s"
-python3 "$here/../../pmap/boardx.py" --socket "$out/s" --trace "$trace" \
+python3 "${B43_TOOLS:-$here/../../b43-tools}/pmap/boardx.py" --socket "$out/s" --trace "$trace" \
 	--bar-size 0x1000000 --d11-offset 0x1000 \
 	--log "$out/access.log" --report "$out/report.txt" &
 board=$!

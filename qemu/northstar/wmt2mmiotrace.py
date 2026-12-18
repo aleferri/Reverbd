@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """wl-mmio-trap records (28 bytes, big-endian: ts_ns, seq, addr, val, aux,
 op, cpu, pad; aux's low byte the width in bytes) as a Linux mmiotrace of a
-window at BASE, the format interpreter/replay.py reads. Marks become MARK
+window at BASE, the format b43-tools/interpreter/replay.py reads. Marks become MARK
 lines.
 
     wmt2mmiotrace.py capture.bin[.gz] BASE LEN > capture.mmiotrace

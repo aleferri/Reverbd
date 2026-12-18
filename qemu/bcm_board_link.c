@@ -1,5 +1,5 @@
 /*
- * The link to a Broadcom wireless board served by interpreter/boardd.py.
+ * The link to a Broadcom wireless board served by b43-tools/interpreter/boardd.py.
  *
  * The device's MMIO, the vendor part of its configuration space where it
  * has one, and the passing of the virtual clock go to the board over a

@@ -1,5 +1,5 @@
 /*
- * A Broadcom wireless board for QEMU, served by interpreter/boardd.py.
+ * A Broadcom wireless board for QEMU, served by b43-tools/interpreter/boardd.py.
  *
  * The PCI function has the board's IDs and a BAR0 of its size, and knows
  * nothing of the chip: BAR0 accesses, accesses to the vendor part of the

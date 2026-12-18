@@ -95,7 +95,7 @@ cp -L "$L/ld-uClibc.so.0" "$L/libc.so.0" "$RT/lib/"
 for m in wl_sta wl_apsta; do
 	mipsel-linux-strip -g -o "$RT/lib/modules/$m.o" "$SRC/wl/linux/$m.o"
 done
-mipsel-uclibc-gcc -static -Os -o "$RT/bin/wltx" "$HERE/../../pmap/wltx.c"
+mipsel-uclibc-gcc -static -Os -o "$RT/bin/wltx" "${B43_TOOLS:-$HERE/../../b43-tools}/pmap/wltx.c"
 mipsel-uclibc-strip "$RT/bin/wltx"
 cat > "$RT/init" <<'INIT'
 #!/bin/sh

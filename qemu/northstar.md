@@ -101,7 +101,7 @@ its next timer.
 
 ## The 4331
 
-`interpreter/backplane.py` (`boardd.py --chip 4331`): the EROM as FreeBSD's
+`b43-tools/interpreter/backplane.py` (`boardd.py --chip 4331`): the EROM as FreeBSD's
 bhnd(4) enumerates a BCM4331, chip revision 2, package 8 and PMU rev 10
 capabilities as bcma reports them on routers' 4331s, the D11's iostatus
 (DMA64) as the v2 attach capture reads it; ChipCommon's identification, the
@@ -143,7 +143,7 @@ no beacon reaches the PHY (`sent 0` in the report).
     northstar/run.sh OUT/zImage.v2 RUN attach.mmiotrace --chip 4331
     northstar/phylog.py RUN/access.log --tables 8 --regs 0x1e8
 
-`run.sh` serves the board with `pmap/boardx.py`, so `--set` overrides reads
+`run.sh` serves the board with `b43-tools/pmap/boardx.py`, so `--set` overrides reads
 as there. `init.c` takes the chanspec from the nvram's `qemu_chanspec` (6,
 6l, 11u; 6 without it) and marks each step in the log with a read of BAR0
 0x3f00 + 4 * step (1 `ap` to 8 done). A run to the end of `bss up` takes
@@ -155,7 +155,7 @@ models answer. `replay`'s cursor does not follow them for that reason: its
 "capture N of M" says nothing here.
 
 `pmap.py --northstar OUT` maps `wl` on this board, its reads of the board
-or the nvram's numbers (`../pmap/README.md`).
+or the nvram's numbers (`../b43-tools/pmap/README.md`).
 
 ## What it has given
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The D6220's kernel and wl on the bcm63268 board with a board on its PCIe
-# port (bcm-board) at 0000:02:00.0, served by pmap/boardx.py from a capture:
+# port (bcm-board) at 0000:02:00.0, served by b43-tools/pmap/boardx.py from a capture:
 # DIR/console.log, DIR/access.log (boardx's log), DIR/report.txt.
 #
 #   run.sh VMLINUX INITRAMFS NAND DIR MMIOTRACE [boardd options]
@@ -14,7 +14,7 @@
 # TIMEOUT (seconds, default 900) ends it.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-TOOLS=$(cd "$HERE/../.." && pwd)
+TOOLS=$(cd "${B43_TOOLS:-$HERE/../../b43-tools}" && pwd)
 QEMU=${QEMU:-qemu-system-mips}
 VMLINUX=$1 INITRAMFS=$2 NAND=$3 DIR=$4 TRACE=$5
 shift 5

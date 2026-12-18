@@ -26,7 +26,7 @@ DEVICE=${DEVICE:-device-id=0x4315,subsys-vendor=0x103c,subsys-id=0x137d,revision
 
 mkdir -p "$DIR"
 rm -f "$DIR/s" "$DIR/ser"
-python3 "$HERE/../../pmap/boardx.py" --socket "$DIR/s" --trace "$TRACE" \
+python3 "${B43_TOOLS:-$HERE/../../b43-tools}/pmap/boardx.py" --socket "$DIR/s" --trace "$TRACE" \
 	--bar-size 0x4000 --log "$DIR/access.log" --report "$DIR/report.txt" $BX \
 	>/dev/null 2>"$DIR/boardx.err" &
 BXPID=$!
