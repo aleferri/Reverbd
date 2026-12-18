@@ -1,1 +1,2 @@
-# no wl attaches this chip here yet
+# the wl builds that attach this chip here, and those the captures were made with
+wl 7.14.164.18 host=northstar source=dd-wrt:src/linux/universal/linux-4.4/drivers/net/wl rev=r692288

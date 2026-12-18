@@ -1,0 +1,13 @@
+# The RT-AC56U's 2.4 GHz BCM43217 on DD-WRT's kernel and wl (qemu/northstar.md): NORTHSTAR is
+# build.sh's output, zImage.ac56u made by nvram.sh with the board's variables. The PCI ID is
+# the router's, its subsystem and revision are not read from the card; wl takes the D11's
+# 0x43a9 from 0:devid. For the HT40 of b43-next#54: attach-spinq-2g6l-40, qemu_chanspec=6l.
+chip bcm43217-rev0
+host northstar
+wl 7.14.164.18
+pci 0xa8db 0x14e4 0x0646 0
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+capture bcm43217-rev0/rt-ac56u/traces/mmio-attach/attach-spinq-2g6-20.bin.gz qemu/northstar/wmt2mmiotrace.py {file} 0x08000000 0x4000
+nvram bcm43217-rev0/rt-ac56u/nvram.txt 0:
+nvram-set qemu_chanspec=6 boardrev=0x1100 boardtype=0x0646 devpath0=pci/1/1 0:macaddr=02:00:00:43:21:01
+run DEVID=0xa8db SUBSYS=0x0646 REVISION=0 qemu/northstar/run.sh $NORTHSTAR/zImage.ac56u {dir} {trace} {board}
