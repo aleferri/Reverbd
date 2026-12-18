@@ -25,7 +25,7 @@ python3 "$TOOLS/pmap/boardx.py" --socket "$SOCK" --trace "$TRACE" \
 	"$@" > "$DIR/boardx.out" 2>&1 &
 while [ ! -S "$SOCK" ]; do sleep 0.2; done
 
-timeout "${TIMEOUT:-900}" "$QEMU" -M bcm4708 -m 128M -nographic \
+timeout --foreground "${TIMEOUT:-900}" "$QEMU" -M bcm4708 -m 128M -nographic \
 	-icount shift=1,sleep=off -kernel "$UIMAGE" \
 	-device loader,file="$INITRAMFS",addr=0x2000000,force-raw=on \
 	-device "bcm-board,socket=$SOCK,bus=pcie0,$BOARD" \
