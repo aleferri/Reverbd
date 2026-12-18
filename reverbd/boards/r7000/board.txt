@@ -1,0 +1,12 @@
+# The R7000's 2.4 GHz BCM4360 on DD-WRT's kernel and wl (qemu/northstar.md). No capture
+# holds its attach: the backplane's models answer it, the capture the PHY and radio after.
+# Corerev 42 has no TX engine model yet: it attaches and beacons in its ucode only.
+chip bcm4360-rev3
+host northstar
+wl 7.14.164.18
+pci 0x43a1 0x14e4 0x0661 3
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+capture bcm4360-rev3/r7000/traces/mmio-cold-2g6/cold-2g6-full.bin.gz qemu/northstar/wmt2mmiotrace.py {file} 0x08000000 0x4000
+nvram bcm4360-rev3/r7000/nvram.txt pci/1/1/
+nvram-set qemu_chanspec=6 boardnum=32 boardrev=0x1301 boardtype=0x0665 pci/1/1/macaddr=02:00:00:43:60:01
+run DEVID=0x43a1 SUBSYS=0x0661 REVISION=3 qemu/northstar/run.sh $NORTHSTAR/zImage.r7000 {dir} {trace} {board}

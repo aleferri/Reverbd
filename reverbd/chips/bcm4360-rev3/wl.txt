@@ -1,0 +1,5 @@
+# the wl builds that attach this chip here, and those the captures were made with
+wl 7.14.164.18 host=northstar source=dd-wrt:src/linux/universal/linux-4.4/drivers/net/wl rev=r692288
+
+captured r7000 driver=7.14.164.18 ucode=928.10006 corerev=42 deviceid=0x43a1
+captured r7000 driver=7.14.164.18 ucode=928.10006 corerev=42 deviceid=0x43a2

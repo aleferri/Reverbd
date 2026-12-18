@@ -1,0 +1,9 @@
+# The HP 550's BCM4312: its cores' IDHIGH from the first core on, as
+# ssbagent.py takes them (boardd.py --ssb-ids, b43-tools/interpreter/README.md)
+name 4312
+bus ssb
+d11 0x18001000 15
+ssb-idhigh 0x42439006
+ssb-idhigh 0x4243812f
+ssb-idhigh 0x424380da
+ssb-idhigh 0x42438209

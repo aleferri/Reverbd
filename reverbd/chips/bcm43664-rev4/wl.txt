@@ -1,0 +1,4 @@
+# a FullMAC chip: wl runs in the dongle's firmware, dhd on the host
+wl 10.10.122.309 host=fastgate firmware=rtecdc.bin driver=dhd
+
+captured askey-rtv1907 driver=10.10.122.19 ucode=0.0 corerev=65 deviceid=0x43c5

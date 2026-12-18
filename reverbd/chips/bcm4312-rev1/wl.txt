@@ -1,0 +1,4 @@
+# the wl builds that attach this chip here, and those the captures were made with
+wl 5.60.120.19 host=e1200 source=e1200_v1.0.04.001_us file=/lib/modules/wl_sta.o
+
+captured hp-550 driver=- ucode=832.110 corerev=15 deviceid=0x4315

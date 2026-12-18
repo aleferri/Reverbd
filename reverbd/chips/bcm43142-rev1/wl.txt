@@ -1,0 +1,4 @@
+# the wl builds that attach this chip here, and those the captures were made with
+wl 6.30.223.271 host=pc source=ubuntu-noble:broadcom-sta-dkms file=lib/wlc_hybrid.o_shipped md5=6889dbd24abf8006de5cc6eddd138518
+
+captured hp-2230 driver=- ucode=832.127 corerev=33 deviceid=0x4365

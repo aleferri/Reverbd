@@ -1,0 +1,11 @@
+# The R6400 v2's BCM4331 on DD-WRT's kernel and wl (qemu/northstar.md): NORTHSTAR is
+# build.sh's output, zImage.v2 made by nvram.sh with the board's variables
+chip bcm4331-rev2
+host northstar
+wl 7.14.164.18
+pci 0x4332 0x14e4 0x0646 2
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+capture bcm4331-rev2/r6400v2/traces/mmio-attach/attach-2g6-20.bin.gz qemu/northstar/wmt2mmiotrace.py {file} 0x08000000 0x4000
+nvram bcm4331-rev2/r6400v2/nvram.txt
+nvram-set qemu_chanspec=6 boardrev=0x1601 boardtype=0x0646 pci/1/1/macaddr=02:00:00:43:31:01
+run qemu/northstar/run.sh $NORTHSTAR/zImage.v2 {dir} {trace} {board}

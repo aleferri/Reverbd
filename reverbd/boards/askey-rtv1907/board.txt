@@ -1,0 +1,9 @@
+# The FASTGate's BCM43664 (4366c0), FullMAC: dhd on the bcm63138 and the firmware on
+# bcm-dongle (qemu/fastgate.md). Its D11 runs its ucode with dongled.py --psm 65, but
+# corerev 65 has no TX engine model and dongled skips idle time: no run line on the air yet.
+chip bcm43664-rev4
+host fastgate
+wl 10.10.122.309
+pci 0x4365 0x14e4 0x4365 4
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+dump bcm43664-rev4/askey-rtv1907/bpdump/after-dhd.txt

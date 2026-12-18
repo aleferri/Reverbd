@@ -1,0 +1,10 @@
+# The HP 2230's BCM43142 on pmap's x86 guest and broadcom-sta (b43-tools/pmap/README.md). No
+# bus.txt: the capture answers the backplane, the D11 is the virtual chip.
+chip bcm43142-rev1
+host pc
+wl 6.30.223.271
+pci 0x4365 0x103c 0x2230 1
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+capture bcm43142-rev1/hp-2230/traces/mmio-attach/attach.txt.gz zcat {file}
+d11 0x18001000 33
+run b43-tools/pmap/boot.sh qemu-system-x86_64 {trace} device-id=0x4365,subsys-vendor=0x103c,subsys-id=0x2230,revision=1 {dir} {board}

@@ -1,0 +1,9 @@
+# The Compaq CQ57's BCM4313 as an AP, on the D6220's kernel and wl (qemu/d6220.md):
+# D6220 is the directory of its vmlinux, initramfs.gz (with rc.ap) and nand.bin
+chip bcm4313-rev1
+host d6220
+wl 7.14.89.14
+pci 0x4727 0x103c 0x1795 1
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+capture bcm4313-rev1/compaq-cq57/traces/mmio-attach/attach.txt.gz zcat {file}
+run DEVID=0x4727 SUBSYS=0x103c:0x1795 REV=1 qemu/d6220/run.sh $D6220/vmlinux $D6220/initramfs.gz $D6220/nand.bin {dir} {trace} {board}

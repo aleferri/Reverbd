@@ -1,0 +1,6 @@
+# the wl builds that attach this chip here, and those the captures were made with
+wl 7.14.164.18 host=northstar source=dd-wrt:src/linux/universal/linux-4.4/drivers/net/wl rev=r692288
+wl 7.14.89.14 host=d6220 source=netgear-d6220-gpl:V1.0.0.80
+
+captured r6400v1 driver=7.14.164.18 ucode=928.10006 corerev=29 deviceid=0x4332
+captured r6400v2 driver=7.14.164.18 ucode=928.10006 corerev=29 deviceid=0x4332

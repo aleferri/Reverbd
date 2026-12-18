@@ -1,0 +1,9 @@
+# The HP 550's BCM4312 as a station, on the Linksys E1200's kernel and wl (qemu/e1200.md):
+# E1200 is build.sh's output
+chip bcm4312-rev1
+host e1200
+wl 5.60.120.19
+pci 0x4315 0x103c 0x137d 1
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+capture bcm4312-rev1/hp-550/traces/mmio-attach/attach.txt.gz zcat {file}
+run TRACE={trace} DEVICE=device-id=0x4315,subsys-vendor=0x103c,subsys-id=0x137d,revision=1 qemu/e1200/run.sh $E1200 {dir} {board} -- {cmds}

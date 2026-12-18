@@ -1,0 +1,4 @@
+# the wl builds that attach this chip here, and those the captures were made with
+wl 7.14.89.14 host=d6220 source=netgear-d6220-gpl:V1.0.0.80 patch=qemu/bcm63268/wl-lcn-rev1.py
+
+captured compaq-cq57 driver=- ucode=832.110 corerev=24 deviceid=0x4727
