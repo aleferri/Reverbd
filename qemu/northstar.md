@@ -132,6 +132,43 @@ takes for an R7000. `wl` attaches, makes `eth0`, and the steps go through to
 TBTT and beacon interrupts, but `vchip` has no TX engine for corerev 40+, so
 no beacon reaches the PHY (`sent 0` in the report).
 
+## The 43217
+
+`boardd.py --bus ../reverbd/chips/bcm43217-rev0/bus.txt` (`--chip 43217`):
+the RT-AC56U's 2.4 GHz radio, a BCM43217 rev 0, D11 corerev 30, N-PHY rev
+17, radio 2057 rev 14. It sits where the R6400's 4331 does, 0001:01:00.0
+behind PCIe 0, but the router's kernel finds 14e4:a8db with a 32 KiB BAR0,
+of which `wl` maps 16 KiB; the board's BAR0 is 16 KiB. `wl` takes the D11's
+device ID, 0x43a9, and the SROM variables from the nvram's `0:` lines,
+through `devpath0`. The attach captures start after the EROM scan, as the
+R6400 v2's.
+
+    northstar/nvram.sh OUT ac56u nvram.txt qemu_chanspec=6 \
+        boardrev=0x1100 boardtype=0x0646 devpath0=pci/1/1 \
+        0:macaddr=02:00:00:43:21:01
+    northstar/wmt2mmiotrace.py attach-spinq-2g6-20.bin.gz 0x08000000 0x4000 > attach.mmiotrace
+    DEVID=0xa8db SUBSYS=0x0646 REVISION=0 northstar/run.sh OUT/zImage.ac56u RUN \
+        attach.mmiotrace --bus ../reverbd/chips/bcm43217-rev0/bus.txt
+
+`nvram.txt` is the RT-AC56U's in the traces. `boardrev`, `boardtype` and
+`devpath0` are the router's own nvram's; the subsystem ID and the PCI
+revision are not read from the card. `wl` attaches, makes `eth0`, and the
+steps go through to `bss up` on ucode 0x03a0/0x2716 (5086 instructions):
+39 beacons in the 10 s, and now and then a CTS-to-self of 10 ms, the
+first during `up` (the R6400's 4331 sends none). With `qemu_chanspec=6l` and
+`attach-spinq-2g6l-40` it comes up on 0x1808, as on the router, and
+beacons with the 40 MHz HT capabilities and operation.
+
+Not there yet: the CTS-to-self's RA is not the board's address. The
+frame is template RAM from 0 under TME_VAL0..7 (`txe.py`'s `modified()`,
+WM0 0x00ff). The ucode writes 0x3ee0 into TME_VAL5 (SPR 0x0E5) from an
+instruction that reads no SPR, never writes TME_VAL6, and TME_VAL7 is 0
+on the first CTS and 0x0121 later: e0:3e:00:00:21:01. `wl` puts the
+address in the RCM (0x420/0x422) and in template RAM at 0x48, not in
+shared memory; the model gives the ucode neither (the RCM is only
+`airport.py`'s, template RAM only takes the ucode's writes through
+0x0B0/0x0B1). Which of them the hardware reads is not known.
+
 ## Running it
 
     # QEMU with the board: README.md

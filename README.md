@@ -64,11 +64,12 @@ board's options with the bus.
 | compaq-cq57   | bcm4313-rev1  | d6220     | 7.14.89.14    | yes: AP, beacons and associates (d6220.md)  |
 | hp-550        | bcm4312-rev1  | e1200     | 5.60.120.19   | yes: station, joins and sends (e1200.md)    |
 | r6400v2       | bcm4331-rev2  | northstar | 7.14.164.18   | yes: corerev 29                             |
+| rt-ac56u      | bcm43217-rev0 | northstar | 7.14.164.18   | untried: corerev 30, phase 1 beacons        |
 | hp-2230       | bcm43142-rev1 | pc        | 6.30.223.271  | yes: corerev 33, no bus.txt (capture only)  |
 | r7000         | bcm4360-rev3  | northstar | 7.14.164.18   | no: corerev 42 has no TX engine model       |
 | askey-rtv1907 | bcm43664-rev4 | fastgate  | 10.10.122.309 | no: corerev 65 has no TX engine model       |
 
-The chips 43217, 43602 and 4352 have traces but no board that boots them yet.
+The chips 43602 and 4352 have traces but no board that boots them yet.
 
 
 ## Phase 2: the air
