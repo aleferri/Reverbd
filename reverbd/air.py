@@ -20,10 +20,14 @@ and node i may run to its stop once every other node's E_j + L reaches it:
 by then every frame that starts on i's antenna before the stop is on the
 air. The stop is the node's, min(target, e + L, the next barrier), never
 the air's: the air only decides when, so the chips run in the same
-stretches in every run. With e = now, as airport.py gives it, the node
-furthest behind can always go on. A node that promised more (an idle ucode
-until its next TBTT) would have to stop short of the frames on their way to
-it, which only the air knows, or the clocks lock: no node does yet.
+stretches in every run. With e = now the node furthest behind can always
+go on. A node that promised more (airport.py's chip whose PSM does not run,
+or that is idle until its next event) may have asked for a stop past what
+the others' promises cover, while a frame on its way to it holds its
+sender back: then no node can go. Once every node waits and none may go,
+the air lets the one furthest behind go to its horizon, shorter than its
+stop, in its go (G with the stop). That is still the same in every run:
+every node waits, on requests that are the same in every run.
 
 Before the go the air hands the node the frames that reach it before its
 stop (D), and the fate of each it was given that ends by the stop (C),
@@ -44,7 +48,7 @@ known by then since every frame that may overlap it is on the air.
                                         U <id> <hex>
                                         C <id> ok|fcs
                                         K <n> <hex>  (command n for the guest)
-                                        G <next barrier or ->
+                                        G <next barrier or -> [<stop>]
                                         E (the run is over)
 
 Times in nanoseconds. Barriers are the script's event times: a node stops
@@ -81,6 +85,7 @@ class Node:
         self.versions = {}              # frame -> the version it was given
         self.launched = {}              # start -> its frame not yet final
         self.outbox = []                # commands for the guest not yet sent
+        self.gone = False               # its board left the air
 
 
 class Command:
@@ -214,12 +219,24 @@ class Air:
         node = self.nodes[name]
         node.now, node.stop, node.e, node.waiting = now, stop, max(e, now), True
 
+    def leave(self, name):
+        """A node's board left: it transmits nothing more, and nothing waits
+        for it."""
+        self.nodes[name].gone = True
+
+    def live(self):
+        return [n for n in self.nodes.values() if not n.gone]
+
     def promises(self):
         """E of every node, the frames already on the air that are still
-        to reach it counted as the transmissions they are."""
-        es = sorted((n.e, n.name) for n in self.nodes.values())
+        to reach it counted as the transmissions they are; a node gone
+        promises silence for good."""
+        es = sorted((INF if n.gone else n.e, n.name) for n in self.nodes.values())
         out = {}
         for n in self.nodes.values():
+            if n.gone:
+                out[n.name] = INF
+                continue
             other = next((e for e, name in es if name != n.name), INF)
             pending = min((f.start for f in self.medium.frames
                            if f.sender != n.name and f not in n.given
@@ -228,7 +245,7 @@ class Air:
         return out
 
     def low(self):
-        return min(n.now for n in self.nodes.values())
+        return min((n.now for n in self.live()), default=INF)
 
     def apply_barriers(self):
         while self.barriers and self.barriers[0][0] <= self.low():
@@ -251,19 +268,32 @@ class Air:
                     out[n.name] = ["E"]
             return out
         E = self.promises()
-        for n in self.nodes.values():
+        horizons = {}
+        for n in self.live():
             if not n.waiting:
                 continue
-            horizon = min((E[m] for m in self.nodes if m != n.name), default=INF) + self.L
+            horizon = horizons[n.name] = \
+                min((E[m] for m in self.nodes if m != n.name), default=INF) + self.L
             if horizon < n.stop or (self.barriers and n.stop > self.barriers[0][0]):
                 continue
-            lines = self.lines(n)
-            first = min((int(x.split()[2]) for x in lines if x[0] == "D"), default=INF)
-            n.bound = min(n.e, first + self.R)
-            out[n.name] = n.outbox + lines + [f"G {self.barrier_text()}"]
-            n.outbox = []
-            n.waiting = False
+            out[n.name] = self.go(n)
+        if not out and self.live() and all(n.waiting for n in self.live()):
+            n = min((n for n in self.live() if horizons[n.name] > n.now),
+                    key=lambda n: (n.now, n.name), default=None)
+            if n is not None:
+                n.stop = horizons[n.name]
+                out[n.name] = self.go(n, shortened=True)
         self.forget(self.low() - 10 * self.R)
+        return out
+
+    def go(self, n, shortened=False):
+        """The lines of n's go, to its stop."""
+        lines = self.lines(n)
+        first = min((int(x.split()[2]) for x in lines if x[0] == "D"), default=INF)
+        n.bound = min(n.e, first + self.R)
+        out = n.outbox + lines + [f"G {self.barrier_text()}" + (f" {n.stop}" if shortened else "")]
+        n.outbox = []
+        n.waiting = False
         return out
 
     def forget(self, before):
@@ -322,8 +352,12 @@ def serve(air, path, log=lambda text: None):
                 if name:
                     log(f"{name} gone")
                     del conns[name]
+                    air.leave(name)
                     if not conns:
                         return
+                    for gone_name, lines in air.grants().items():
+                        if gone_name in conns:
+                            reply(conns[gone_name], lines)
                 continue
             bufs[c] += data
             while b"\n" in bufs[c]:

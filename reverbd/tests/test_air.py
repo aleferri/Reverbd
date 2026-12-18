@@ -120,6 +120,36 @@ class Clocks(unittest.TestCase):
         a.advance("c", 0, 90_000, 90_000)
         self.assertIn("b", a.grants())
 
+    def test_promise_and_frame_on_its_way_do_not_lock(self):
+        a = air.Air(topology("a", "b"), ["a", "b"])
+        a.hello("a"), a.hello("b")
+        a.advance("b", 0, 1_000_000, 1_000_000)
+        now, g = 0, {}
+        while "b" not in g:
+            if now == 1000:
+                a.tx("a", 500, 500 + 84_000, 0x1, data_frame(B, A))
+            a.advance("a", now, now + 1000, now)
+            g = a.grants()
+            if "a" in g:
+                now += 1000
+            else:
+                self.assertIn("b", g)
+        self.assertLess(now, 1_000_000)
+        stop = int(g["b"][-1].split()[2])
+        self.assertLess(stop, 1_000_000)
+        self.assertTrue(g["b"][0].startswith("D "))
+
+    def test_node_gone_holds_nobody(self):
+        a = air.Air(topology("a", "b"), ["a", "b"])
+        a.hello("a"), a.hello("b")
+        a.advance("a", 0, 1000, 0)
+        a.advance("b", 0, 1000, 0)
+        a.grants()
+        a.advance("a", 1000, 500_000, 1000)
+        self.assertNotIn("a", a.grants())
+        a.leave("b")
+        self.assertIn("a", a.grants())
+
     def test_delivery_and_fate(self):
         a = air.Air(topology("a", "b"), ["a", "b"])
         a.hello("a"), a.hello("b")
