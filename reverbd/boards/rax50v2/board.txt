@@ -1,0 +1,11 @@
+# The RAX50v2's 2.4 GHz WLAN (WLAN0 of the BCM63178) on the bcm63178 board with the
+# project's kernel and wlshim (qemu/rax50v2.md): RAX50V2 is build.sh's OUT with the stock
+# firmware's RAX50v2.nvm, initramfs.cpio initramfs.py's. No bus.txt: the D11 is the
+# virtual chip, the rest of the backplane the capture.
+chip bcm63178-rev2
+host rax50v2
+wl 17.10.188.6401
+traces https://github.com/aleferri/b43-next-traces 12e7c3a5a75c4af41857213dbd8f0a8757362d69
+capture bcm63178-rev2/rax50v2/traces/mmio-cold-2g6/mmio-redacted.txt.gz zcat {file}
+d11 0x84001000 130
+run qemu/rax50v2/run.sh $RAX50V2 $RAX50V2/initramfs.cpio {dir} {trace} {board}

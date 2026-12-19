@@ -1,0 +1,2 @@
+# the wl builds that attach this chip here, and those the captures were made with
+wl 17.10.188.6401 host=rax50v2 source=asuswrt-merlin:release/src-rt-5.04axhnd.675x/bcmdrivers/broadcom/net/wl/impl87/main/src/wl/linux/prebuilt file=wl.o_saved-63178-arm md5=6f43a9fe455aaf383ce71540c2223607 shim=negrusti/RAX50v2:wlshim

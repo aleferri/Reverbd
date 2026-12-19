@@ -1,0 +1,11 @@
+# The RT-AX56U's 2.4 GHz WLAN0 (slice 0 of its BCM6755) under the RAX50v2 guest
+# (qemu/rax50v2.md): RTAX56U is build.sh's OUT with the NVRAM of
+# wlan1.py --slice 0 RAX50v2.nvm nvram.txt, initramfs.cpio initramfs.py's.
+chip bcm63178-rev2
+host rax50v2
+wl 17.10.188.6401
+traces https://github.com/aleferri/b43-next-traces 12e7c3a5a75c4af41857213dbd8f0a8757362d69
+capture bcm63178-rev2/rt-ax56u/traces/mmio-cold-bss/cold-bss.bin.gz qemu/rax50v2/rtax56u.py {file} 0
+nvram bcm63178-rev2/rt-ax56u/nvram.txt sb/0/
+d11 0x84001000 130
+run qemu/rax50v2/run.sh $RTAX56U $RTAX56U/initramfs.cpio {dir} {trace} {board}

@@ -1,0 +1,11 @@
+# The RT-AX56U's 5 GHz WLAN1 (slice 1 of its BCM6755) under the RAX50v2 guest
+# (qemu/rax50v2.md): RTAX56U_5G is build.sh's OUT with the NVRAM of
+# wlan1.py RAX50v2.nvm nvram.txt, initramfs.cpio initramfs.py's; up on 36/20.
+chip bcm63178-rev2
+host rax50v2
+wl 17.10.188.6401
+traces https://github.com/aleferri/b43-next-traces 12e7c3a5a75c4af41857213dbd8f0a8757362d69
+capture bcm63178-rev2/rt-ax56u/traces/mmio-cold-bss/cold-bss.bin.gz qemu/rax50v2/rtax56u.py {file} 1
+nvram bcm63178-rev2/rt-ax56u/nvram.txt sb/1/
+d11 0x84001000 130
+run qemu/rax50v2/run.sh $RTAX56U_5G $RTAX56U_5G/initramfs.cpio {dir} {trace} {board}

@@ -59,6 +59,11 @@ class Boards(unittest.TestCase):
                       "--air /r/air.sock --node sta -- 'wl up' 'wl join b43test'", line)
         self.assertTrue(line.startswith("TRACE=/r/capture.mmiotrace "))
 
+    def test_d11_run_line(self):
+        self.assertEqual(spec.Board("rt-ax56u").command("/r/capture.mmiotrace", "/r"),
+                         "qemu/rax50v2/run.sh $RTAX56U $RTAX56U/initramfs.cpio /r "
+                         "/r/capture.mmiotrace --d11 0x84001000 --corerev 130")
+
 
 if __name__ == "__main__":
     unittest.main()
