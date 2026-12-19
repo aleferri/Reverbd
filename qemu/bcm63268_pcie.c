@@ -6,10 +6,12 @@
  * registers, a type 1 header whose class code is idVal3's (0x43c); the
  * link's is at 0x8000, for the bus, device and function bridgeOptReg2
  * (0x2824) selects: the device behind the link is at devfn 0..7 of the root
- * bus. The window at 0x11000000 maps 1:1 onto PCI memory and swaps the byte
- * lanes when Ubus2PcieBar0BaseMask (0x2828) has swap_enable, as the kernel
- * sets it: the big-endian CPU's 32-bit accesses keep their value, and wl's
- * 16-bit ones, at the offset XOR 2, reach the register at the offset.
+ * bus. The window (window-base, window-size: 0x11000000, 15 MiB on the
+ * BCM63268) maps 1:1 onto PCI memory and swaps the byte lanes when
+ * Ubus2PcieBar0BaseMask (0x2828) has swap_enable, as the D6220's kernel
+ * sets it and the TG582n's bootloader leaves it (bar0-swap at reset): the
+ * big-endian CPU's 32-bit accesses keep their value, and wl's 16-bit ones,
+ * at the offset XOR 2, reach the register at the offset.
  * Inbound DMA reaches system memory 1:1, unswapped. INTA-D are one interrupt.
  *
  * Registers are 32-bit values; 8 and 16-bit accesses reach their bytes in
@@ -26,6 +28,7 @@
 #include "hw/irq.h"
 #include "hw/pci/pci_device.h"
 #include "hw/pci/pci_bus.h"
+#include "hw/qdev-properties.h"
 #include "hw/sysbus.h"
 #include "hw/pci-host/bcm63268_pcie.h"
 
@@ -166,7 +169,7 @@ static uint64_t bcm_pcie_window_read(void *opaque, hwaddr addr, unsigned size)
     bool swap = bcm_pcie_swap(s, &addr, size);
     uint8_t buf[8];
 
-    address_space_read(&s->mem_as, BCM63268_PCIE_WINDOW_BASE + addr,
+    address_space_read(&s->mem_as, s->window_base + addr,
                        MEMTXATTRS_UNSPECIFIED, buf, size);
     return swap ? ldn_le_p(buf, size) : ldn_be_p(buf, size);
 }
@@ -182,7 +185,7 @@ static void bcm_pcie_window_write(void *opaque, hwaddr addr, uint64_t val,
     } else {
         stn_be_p(buf, size, val);
     }
-    address_space_write(&s->mem_as, BCM63268_PCIE_WINDOW_BASE + addr,
+    address_space_write(&s->mem_as, s->window_base + addr,
                         MEMTXATTRS_UNSPECIFIED, buf, size);
 }
 
@@ -225,6 +228,9 @@ static void bcm_pcie_reset(DeviceState *dev)
     s->rc_wmask[PCI_CACHE_LINE_SIZE / 4] = 0x0000ffff;
     s->rc_wmask[PCI_BASE_ADDRESS_0 / 4] = 0;
     s->rc_wmask[PCI_BASE_ADDRESS_1 / 4] = 0;
+    if (s->bar0_swap) {
+        s->reg[PCIE_BRIDGE_BAR0 / 4] = PCIE_BAR0_SWAP;
+    }
 }
 
 static void bcm_pcie_realize(DeviceState *dev, Error **errp)
@@ -240,7 +246,7 @@ static void bcm_pcie_realize(DeviceState *dev, Error **errp)
     memory_region_init(&s->mem, OBJECT(s), "bcm63268-pcie.mem", UINT64_MAX);
     address_space_init(&s->mem_as, &s->mem, "bcm63268-pcie.mem");
     memory_region_init_io(&s->window, OBJECT(s), &bcm_pcie_window_ops, s,
-                          "bcm63268-pcie.window", BCM63268_PCIE_WINDOW_SIZE);
+                          "bcm63268-pcie.window", s->window_size);
     sysbus_init_mmio(sbd, &s->window);
     sysbus_init_irq(sbd, &s->irq);
 
@@ -250,12 +256,22 @@ static void bcm_pcie_realize(DeviceState *dev, Error **errp)
                                      TYPE_PCIE_BUS);
 }
 
+static Property bcm_pcie_properties[] = {
+    DEFINE_PROP_UINT32("window-base", BCM63268PCIeHostState, window_base,
+                       BCM63268_PCIE_WINDOW_BASE),
+    DEFINE_PROP_UINT32("window-size", BCM63268PCIeHostState, window_size,
+                       BCM63268_PCIE_WINDOW_SIZE),
+    DEFINE_PROP_BOOL("bar0-swap", BCM63268PCIeHostState, bar0_swap, false),
+    DEFINE_PROP_END_OF_LIST(),
+};
+
 static void bcm_pcie_class_init(ObjectClass *klass, void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
 
     dc->realize = bcm_pcie_realize;
     dc->reset = bcm_pcie_reset;
+    device_class_set_props(dc, bcm_pcie_properties);
     dc->desc = "BCM63268 PCIe root complex";
     set_bit(DEVICE_CATEGORY_BRIDGE, dc->categories);
     dc->user_creatable = false;

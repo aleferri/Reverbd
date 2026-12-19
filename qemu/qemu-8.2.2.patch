@@ -79,10 +79,18 @@ diff -ruN a/hw/char/meson.build b/hw/char/meson.build
 diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 --- a/hw/mips/Kconfig
 +++ b/hw/mips/Kconfig
-@@ -4,6 +4,22 @@
+@@ -4,6 +4,30 @@
      select ISA_SUPERIO
      select PIIX
  
++config BCM6328
++    bool
++    default y
++    depends on TCG && MIPS
++    select UNIMP
++    select BCM63XX_UART
++    select BCM63268_PCIE
++
 +config BCM4704
 +    bool
 +    default y
@@ -105,10 +113,11 @@ diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 diff -ruN a/hw/mips/meson.build b/hw/mips/meson.build
 --- a/hw/mips/meson.build
 +++ b/hw/mips/meson.build
-@@ -7,6 +7,8 @@
+@@ -7,6 +7,9 @@
  
  if 'CONFIG_TCG' in config_all
  mips_ss.add(when: 'CONFIG_JAZZ', if_true: files('jazz.c'))
++mips_ss.add(when: 'CONFIG_BCM6328', if_true: files('bcm6328.c'))
 +mips_ss.add(when: 'CONFIG_BCM4704', if_true: files('bcm4704.c'))
 +mips_ss.add(when: 'CONFIG_BCM63268', if_true: files('bcm63268.c'))
  mips_ss.add(when: 'CONFIG_MIPSSIM', if_true: files('mipssim.c'))

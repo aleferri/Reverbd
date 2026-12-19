@@ -26,6 +26,9 @@ struct BCM63268PCIeHostState {
     AddressSpace mem_as;
     qemu_irq irq;
 
+    uint32_t window_base;
+    uint32_t window_size;
+    bool bar0_swap;
     uint32_t reg[0x3000 / 4];
     uint32_t rc_wmask[0x400 / 4];
     uint8_t intx;

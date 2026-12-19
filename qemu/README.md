@@ -26,7 +26,7 @@ It is for QEMU 8.2.2, Ubuntu's source (`qemu_8.2.2+ds.orig.tar.xz`):
     cp bcm63138_pcie.h include/hw/pci-host/
     cp bcm63xx_uart.c hw/char/
     cp bcm63xx_uart.h include/hw/char/
-    cp bcm63268.c hw/mips/
+    cp bcm63268.c bcm6328.c hw/mips/
     cp bcm63268_pcie.c hw/pci-host/
     cp bcm63268_pcie.h include/hw/pci-host/
     cp bcm4704.c hw/mips/
@@ -38,18 +38,22 @@ It is for QEMU 8.2.2, Ubuntu's source (`qemu_8.2.2+ds.orig.tar.xz`):
     ninja qemu-system-x86_64 qemu-system-arm qemu-system-mips qemu-system-mipsel
 
 The patch adds the Kconfig and meson entries of the devices and of the
-`bcm4708`, `bcm63138`, `bcm63178`, `bcm63268`, `bcm4704` and `bcm-dongle`
-machines, and keeps the build from unpacking the
+`bcm4708`, `bcm63138`, `bcm63178`, `bcm63268`, `bcm6328`, `bcm4704` and
+`bcm-dongle` machines, and keeps the build from unpacking the
 EDK2 images, which the `+ds` tarball does not have. `bcm4708` is a Broadcom Northstar SoC with
 its three PCIe hosts, on which DD-WRT's kernel and `wl` drive a board behind
 PCIe 0 (`bus=pcie0`): `northstar.md` and `northstar/`; so do the RT-AC56U's
 own kernel and `wl`: `asuswrt.md` and `asuswrt/`. `bcm63268` is the
 Netgear D6220's SoC with its PCIe host, on which the D6220's own kernel and
 `wl` drive a board behind it (`bus=pcie0`): `d6220.md` and `d6220/`.
+`bcm6328` is the Technicolor TG582n's SoC with its HS SPI flash and the
+same PCIe host at the BCM6328's addresses (`window-base`, `bar0-swap`), on
+which the gateway's own firmware boots from the flash and its `nmon.ko`'s
+`wl` drives a board behind it (`bus=pcie0`): `tg582n.md` and `tg582n/`.
 `bcm63138` is the SoC of the Fastweb FASTGate (Askey RTV1907), on which a
 BCA 4.16 kernel boots and the FASTGate's `dhd` drives its 4366c0 behind
 PCIe 0, with BAR2, the dongle's memory (`bar2-size`): `fastgate.md` and
-`fastgate/`. Both BCM63xx machines share the
+`fastgate/`. The BCM63xx machines share the
 peripheral UART, `bcm63xx_uart.c`.
 `bcm-dongle` is a FullMAC chip's own CPU, a Cortex-A7 with the chip's ROM
 and RAM, whose backplane is served on a UNIX socket as the board's is
