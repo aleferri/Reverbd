@@ -701,6 +701,13 @@ static void bcm6328_init(MachineState *machine)
                           "bcm6328.hsspi", 0x1000);
     memory_region_add_subregion_overlap(sysmem, BCM_HSSPI, hsspi_mr, 1);
     bcm_regs(sysmem, "bcm6328.cbr", BCM_CBR, 64 * KiB, 0);
+    /*
+     * The second CBR page: the kernel's BcmPwrMngt (linux_appl's power
+     * manager) waits on the clock divider's state, bits 22:16 of 0x40, for
+     * one of its settled values; 0x40 is the undivided clock
+     */
+    stl_be_p(bcm_regs(sysmem, "bcm6328.cbr-tp", BCM_CBR + 0x10000, 64 * KiB, 0)
+             + 0x40, 0x40 << 16);
     switch_mr = g_new(MemoryRegion, 1);
     memory_region_init_io(switch_mr, NULL, &bcm_switch_ops, bcm_switch_new(),
                           "bcm6328.switch", SW_SIZE);
