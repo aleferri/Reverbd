@@ -1,0 +1,16 @@
+# The FASTGate's BCM43664 (4366c0) as a PCIe card in pmap's x86 guest, for
+# b43-next's b67 (b43-tools/pmap/build-guest-b43.sh, GUEST=, with the
+# firmware of scripts/b67-fwcutter.py in FW/b67): the chip as dhd left it
+# (its dump), its D11 the virtual chip of corerev 65, whose PHY and radio
+# answer from the firmware's own trace of the core (efw-full), its PSM at
+# 80 instructions a microsecond: ucode65 takes some 110 from a PLCP to the
+# RX mark, and at boardx.py's 8 an HT frame of 50 us ends before it. The
+# guest's words (boot) go to its environment: ROLE=sta MAC=... IP=... PEER=...
+chip bcm43664-rev4
+host pc
+pci 0x4365 0x14e4 0x4365 4
+traces https://github.com/aleferri/b43-next-traces f3e2e73d407d103344a5c8120d21f1eb781a35da
+dump bcm43664-rev4/askey-rtv1907/bpdump/after-dhd.txt
+d11 0x18001000 65
+d11-efw bcm43664-rev4/askey-rtv1907/traces/efw-full/full.txt.gz
+run PCIE=1 DUMP=1 BAR=0x8000 TIMEOUT=2400 GUEST_ENV="HW_MODE=a CHANNEL=36 HT40=0 COUNTRY=IT UPWAIT=15 {cmds}" b43-tools/pmap/boot.sh qemu-system-x86_64 {trace} device-id=0x4365,subsys-vendor=0x14e4,subsys-id=0x4365,revision=4 {dir} {board} --psm-mhz 80

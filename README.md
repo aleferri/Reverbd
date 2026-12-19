@@ -70,7 +70,8 @@ board's options with the bus.
 | hp-182c       | bcm43228-rev0 | pc        | b43-next       | no: AP up on 36 HT40+, suspends unanswered  |
 | hp-2230       | bcm43142-rev1 | pc        | 6.30.223.271   | yes: corerev 33, no bus.txt (capture only)  |
 | r7000         | bcm4360-rev3  | northstar | 7.14.164.18    | no: corerev 42 has no TX engine model       |
-| askey-rtv1907 | bcm43664-rev4 | fastgate  | 10.10.122.309  | no: corerev 65 receives no frame yet        |
+| askey-rtv1907 | bcm43664-rev4 | fastgate  | 10.10.122.309  | no: dongled skips idle time                 |
+| askey-rtv1907-pcie | bcm43664-rev4 | pc | b43-next (b67) | yes: corerev 65, AP and station (b67-ap-sta.lua) |
 | rax50v2       | bcm63178-rev2 | rax50v2   | 17.10.188.6401 | no: corerev 130, up, TX and RX not read     |
 | rt-ax56u      | bcm63178-rev2 | rax50v2   | 17.10.188.6401 | no: corerev 130, up, TX and RX not read     |
 | rt-ax56u-5g   | bcm63178-rev2 | rax50v2   | 17.10.188.6401 | no: corerev 130, up, TX and RX not read     |
@@ -99,10 +100,15 @@ together conservatively, so that no chip ever runs past a frame it should have h
 - The air decides only when a node goes, never where it stops. So the chips run in the
   same stretches in every run, and a run repeats exactly.
 
-Today a chip promises nothing beyond its own clock. Its stretches are 1 µs long, which is
-correct but slow. An idle ucode still leaves its loop on timers the model does not
+A chip promises silence where the model knows it (airport.py): until its host's time
+while its PSM does not run, and until its next event (the TBTT, a timer, the end of a
+nap) while it is idle with nothing on its way. Else its stretches are 1 µs long, which
+is correct but slow: a busy ucode still leaves its loop on timers the model does not
 expose, such as the retries of an unacknowledged frame after their backoff. The two-chip
-test caught exactly that when an idle chip was trusted.
+test caught exactly that when an idle chip was trusted. A promise can ask for a stop
+past what the others cover while a frame on its way to it holds its sender back: once
+every node waits and none may go, the one furthest behind goes to its horizon. A node
+whose board left (a guest that powered off) holds nobody back.
 
 Script events are barriers. Every node stops at the event's time, and the event applies
 before any frame that starts after it.
