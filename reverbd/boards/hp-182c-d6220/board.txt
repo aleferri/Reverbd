@@ -1,0 +1,11 @@
+# The HP BCM43228 (subsystem 103c:182c) as an AP, the D6220's wl on the Malta
+# (qemu/d6220.md), with hp-182c's SROM: D6220M is the directory of the Malta
+# kit's vmlinux and malta-initramfs.sh's initramfs.gz (with rc.ap)
+chip bcm43228-rev0
+host d6220
+wl 7.14.89.14
+pci 0x4359 0x103c 0x182c 0
+traces https://github.com/aleferri/b43-next-traces 73e153908b2bb71dd62f55073c0fd0e66d5f47ee
+capture bcm43228-rev0/hp-182c/traces/mmio-attach/attach.txt.gz zcat {file}
+srom ../hp-182c/srom.txt
+run DEVID=0x4359 SUBSYS=0x103c:0x182c REV=0 qemu/d6220/malta.sh $D6220M/vmlinux $D6220M/initramfs.gz {dir} {trace} {board}

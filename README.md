@@ -68,6 +68,7 @@ board's options with the bus.
 | rt-ac56u-pcie | bcm43217-rev0 | pc        | b43-next       | untried on the air: AP up, HT40+ beacons    |
 | rt-ac56u-asus | bcm43217-rev0 | asuswrt   | 6.37.14.126    | untried on the air: AP up, HT40+ beacons    |
 | hp-182c       | bcm43228-rev0 | pc        | b43-next       | no: AP up on 36 HT40+, suspends unanswered  |
+| hp-182c-d6220 | bcm43228-rev0 | d6220     | 7.14.89.14     | no: Malta, AP up, suspends unanswered       |
 | hp-2230       | bcm43142-rev1 | pc        | 6.30.223.271   | yes: corerev 33, no bus.txt (capture only)  |
 | r7000         | bcm4360-rev3  | northstar | 7.14.164.18    | no: corerev 42 has no TX engine model       |
 | askey-rtv1907 | bcm43664-rev4 | fastgate  | 10.10.122.309  | no: dongled skips idle time                 |
