@@ -23,7 +23,10 @@ python3 "$TOOLS/pmap/boardx.py" --socket "$SOCK" --trace "$TRACE" \
 	--log "$DIR/access.log" --report "$DIR/report.txt" \
 	--bar-size 0x1000000 --window 0x84000000 --d11-offset 0x1000 \
 	"$@" > "$DIR/boardx.out" 2>&1 &
-while [ ! -S "$SOCK" ]; do sleep 0.2; done
+while [ ! -S "$SOCK" ]; do
+	kill -0 $! 2>/dev/null || { cat "$DIR/boardx.out" >&2; exit 1; }
+	sleep 0.2
+done
 
 timeout --foreground "${TIMEOUT:-300}" "$QEMU" -M "bcm63178,wlan-socket=$SOCK,wlan-irq=46" -m 512 \
 	-icount shift=1,sleep=off -kernel "$OUT/zImage" -dtb "$OUT/rax50v2.dtb" \
