@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * mark N: reads BAR0 0x3f00 + 4 * N of the board at 0000:02:00.0
- * (ChipCommon's ID space), which marks step N in its access log as
- * northstar/init.c's marks do, and starts boardd's --station N. For the
- * D6220's shell (rc.ap): MIPS32 R1 for the BMIPS4350, no C library, N
- * from 0 to 9.
+ * mark N: reads BAR0 0x3f00 + 4 * N (ChipCommon's ID space) of the board at
+ * MARK_DEV, 0000:02:00.0 by default (0000:00:12.0 on the Malta), which marks
+ * step N in its access log as northstar/init.c's marks do, and starts
+ * boardd's --station N. For the D6220's shell (rc.ap): MIPS32 R1 for the
+ * BMIPS4350, no C library, N from 0 to 9.
  *
  *   mips-linux-gnu-gcc -march=mips32 -mno-abicalls -fno-pic -static -nostdlib \
  *     -Os -o mark mark.c
@@ -17,6 +17,9 @@
 #define PROT_RW		3
 #define MAP_SHARED	1
 #define MARK_BASE	0x3f00
+#ifndef MARK_DEV
+#define MARK_DEV	"0000:02:00.0"
+#endif
 
 static long sys(long n, long a, long b, long c, long d, long e, long f)
 {
@@ -52,7 +55,7 @@ void mark(long *sp)
 
 	if (*sp != 2 || argv[1][0] < '0' || argv[1][0] > '9' || argv[1][1])
 		sys(SYS_exit, 2, 0, 0, 0, 0, 0);
-	fd = sys(SYS_open, (long)"/sys/bus/pci/devices/0000:02:00.0/resource0",
+	fd = sys(SYS_open, (long)"/sys/bus/pci/devices/" MARK_DEV "/resource0",
 		 O_RDWR | O_SYNC, 0, 0, 0, 0);
 	if (fd < 0)
 		sys(SYS_exit, 1, 0, 0, 0, 0, 0);

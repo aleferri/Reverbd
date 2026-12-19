@@ -16,7 +16,10 @@
  *
  *   -device bcm-board,socket=board.sock,device-id=0x4365,
  *           subsys-vendor=0x103c,subsys-id=0x2230,revision=1,bar-size=0x8000
- *           [,bar2-size=0x800000]
+ *           [,bar2-size=0x800000][,big-endian=on]
+ *
+ * big-endian=on gives a big-endian CPU BAR0's registers at their value, at
+ * every width and offset, as the Malta with the D6220's wl expects.
  *
  * This work is licensed under the terms of the GNU GPL, version 2 or later.
  */
@@ -50,6 +53,7 @@ struct BcmBoardState {
     uint8_t revision;
     uint32_t bar_size;
     uint32_t bar2_size;
+    bool big_endian;
 };
 
 static void board_dma_read(void *opaque, uint64_t addr, void *buf,
@@ -93,6 +97,14 @@ static const MemoryRegionOps bar0_ops = {
     .read = bar0_read,
     .write = bar0_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 1, .max_access_size = 4 },
+    .impl = { .min_access_size = 1, .max_access_size = 4 },
+};
+
+static const MemoryRegionOps bar0_be_ops = {
+    .read = bar0_read,
+    .write = bar0_write,
+    .endianness = DEVICE_BIG_ENDIAN,
     .valid = { .min_access_size = 1, .max_access_size = 4 },
     .impl = { .min_access_size = 1, .max_access_size = 4 },
 };
@@ -171,7 +183,8 @@ static void board_realize(PCIDevice *pdev, Error **errp)
     pci_set_word(c + PCI_SUBSYSTEM_ID, s->subsys_id);
     c[PCI_INTERRUPT_PIN] = 1;
 
-    memory_region_init_io(&s->bar0, OBJECT(s), &bar0_ops, s,
+    memory_region_init_io(&s->bar0, OBJECT(s),
+                          s->big_endian ? &bar0_be_ops : &bar0_ops, s,
                           "bcm-board-bar0", s->bar_size);
     pci_register_bar(pdev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY |
                      PCI_BASE_ADDRESS_MEM_TYPE_64, &s->bar0);
@@ -211,6 +224,7 @@ static Property board_props[] = {
     DEFINE_PROP_UINT8("revision", BcmBoardState, revision, 1),
     DEFINE_PROP_UINT32("bar-size", BcmBoardState, bar_size, 0x4000),
     DEFINE_PROP_UINT32("bar2-size", BcmBoardState, bar2_size, 0),
+    DEFINE_PROP_BOOL("big-endian", BcmBoardState, big_endian, false),
     DEFINE_PROP_UINT32("tick-us", BcmBoardState, link.tick_us, 1000),
     DEFINE_PROP_UINT32("sync-us", BcmBoardState, link.sync_us, 1),
     DEFINE_PROP_END_OF_LIST(),
