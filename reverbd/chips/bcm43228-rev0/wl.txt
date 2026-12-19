@@ -1,4 +1,5 @@
 # the wl builds that attach this chip here, and those the captures were made with
 wl 7.14.89.14 host=d6220 source=netgear-d6220-gpl:V1.0.0.80
+wl 5.100.96 host=tg582n source=technicolor-tg582n-8.4.4.J:nmon.ko patch=qemu/tg582n/nmon.py
 
 captured hp-182c driver=6.30.223.248 ucode=832.122 corerev=30 deviceid=0x4359

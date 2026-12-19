@@ -1,0 +1,13 @@
+# The Technicolor TG582n's BCM43227 on the gateway's own firmware 8.4.4.J
+# (qemu/tg582n.md): TG582N is the directory of kernel.py's vmlinux and
+# flash.py's flash.bin. The 43227 is the BCM43228's chip with the 2.4 GHz
+# alone: the board is the HP card's 43228 behind the 43227's device ID, its
+# SROM and its capture (wl's attach and first up), as hp-182c has them.
+chip bcm43228-rev0
+host tg582n
+wl 5.100.96
+pci 0x4358 0x103c 0x182c 0
+traces https://github.com/aleferri/b43-next-traces 73e153908b2bb71dd62f55073c0fd0e66d5f47ee
+capture bcm43228-rev0/hp-182c/traces/mmio-attach/attach.txt.gz zcat {file}
+srom srom.txt
+run qemu/tg582n/run.sh $TG582N/vmlinux $TG582N/flash.bin {dir} {trace} {board}
