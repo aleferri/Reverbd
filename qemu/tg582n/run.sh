@@ -15,6 +15,9 @@
 # step, tg582n.md); MEMSIZE what the bootloader gives the kernel, the RAM
 # but its last MiB, which nmon keeps for itself.
 #
+# PRESS is a button to press, its GPIO line and the virtual second:
+# 24@30 is the WPS button 30 s after power-on.
+#
 # Virtual time runs on instructions (-icount, sleep=off). TIMEOUT (seconds,
 # default 1800) ends it.
 set -eu
@@ -39,7 +42,7 @@ while [ ! -S "$SOCK" ]; do
 	sleep 0.2
 done
 
-timeout "${TIMEOUT:-1800}" "$QEMU" -M bcm6328 -m "$RAM" -nographic \
+timeout "${TIMEOUT:-1800}" "$QEMU" -M "bcm6328${PRESS:+,press=$PRESS}" -m "$RAM" -nographic \
 	-icount shift=1,sleep=off -kernel "$VMLINUX" \
 	-append "memsize=$MEMSIZE" \
 	-device "loader,file=$FLASH,addr=0x18000000,force-raw=on" \

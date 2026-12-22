@@ -53,6 +53,7 @@
 #define BCM_PERIPH_BASE     0x10000000
 #define BCM_PERF_IRQ        0x10000020
 #define BCM_TIMER           0x10000040
+#define BCM_GPIO_DATA       0x1000008c  /* lines 31:0 */
 #define BCM_UART0           0x10000100
 #define BCM_HSSPI           0x10001000
 #define BCM_MISC            0x10001800
@@ -75,6 +76,16 @@
 #define BCM_IRQ_UART        28
 #define BCM_IRQ_PCIE_RC     23
 #define BCM_IRQS            64
+
+/*
+ * nmon's button table (dipsw_read()), each low while pressed; linux_appl
+ * turns the WLAN on or off with /dev/nmon/button/wifi_pair, 2 s down for
+ * off, and starts WPS with wifi_ext
+ */
+#define BCM_GPIO_WLAN       15
+#define BCM_GPIO_RESET      23
+#define BCM_GPIO_WPS        24
+#define BCM_PRESS_MS        500
 
 #define TYPE_BCM6328_INTC "bcm6328-intc"
 OBJECT_DECLARE_SIMPLE_TYPE(Bcm6328IntcState, BCM6328_INTC)
@@ -451,6 +462,7 @@ struct Bcm6328MachineState {
     MachineState parent_obj;
 
     char *blparams;
+    char *press;
 };
 
 typedef struct BcmBoot {
@@ -484,8 +496,51 @@ static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
     return memory_region_get_ram_ptr(mr);
 }
 
-static void bcm6328_periph(void *page, uint64_t ram_size)
+typedef struct BcmButton {
+    void *data;
+    uint32_t line;
+    QEMUTimer *timer;
+    bool pressed;
+} BcmButton;
+
+static void bcm_button_tick(void *opaque)
 {
+    BcmButton *b = opaque;
+    uint32_t v = ldl_be_p(b->data);
+
+    b->pressed = !b->pressed;
+    stl_be_p(b->data, b->pressed ? v & ~b->line : v | b->line);
+    if (b->pressed) {
+        timer_mod(b->timer, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
+                            BCM_PRESS_MS);
+    }
+}
+
+/* The buttons' lines, released; press is "LINE@SECONDS" of virtual time */
+static void bcm6328_buttons(void *data, const char *press)
+{
+    unsigned line, seconds;
+    BcmButton *b;
+
+    stl_be_p(data, 1u << BCM_GPIO_WLAN | 1u << BCM_GPIO_RESET |
+                   1u << BCM_GPIO_WPS);
+    if (!press) {
+        return;
+    }
+    if (sscanf(press, "%u@%u", &line, &seconds) != 2 || line > 31) {
+        error_report("press: LINE@SECONDS, not '%s'", press);
+        exit(1);
+    }
+    b = g_new0(BcmButton, 1);
+    b->data = data;
+    b->line = 1u << line;
+    b->timer = timer_new_ms(QEMU_CLOCK_VIRTUAL, bcm_button_tick, b);
+    timer_mod(b->timer, seconds * 1000LL);
+}
+
+static void bcm6328_periph(void *page, uint64_t ram_size, const char *press)
+{
+    bcm6328_buttons(page + (BCM_GPIO_DATA - BCM_PERIPH_BASE), press);
     stl_be_p(page + 0x0000, BCM6328_REV_ID);
     stl_be_p(page + (BCM_MISC - BCM_PERIPH_BASE) + 0x240, BCM_STRAP_PLL);
     /* CSEND: the RAM's end in 16 MiB */
@@ -692,7 +747,7 @@ static void bcm6328_init(MachineState *machine)
     create_unimplemented_device("bcm6328.periph", BCM_PERIPH_BASE,
                                 16 * MiB);
     bcm6328_periph(bcm_regs(sysmem, "bcm6328.regs", BCM_PERIPH_BASE,
-                            64 * KiB, 0), machine->ram_size);
+                            64 * KiB, 0), machine->ram_size, bms->press);
     hsspi = g_new0(BcmHsSpi, 1);
     hsspi->flash = bcm_regs(sysmem, "bcm6328.flash-window", BCM_FLASH_WINDOW,
                             FLASH_SIZE, 0);
@@ -767,6 +822,19 @@ static void bcm6328_set_blparams(Object *obj, const char *value, Error **errp)
     bms->blparams = g_strdup(value);
 }
 
+static char *bcm6328_get_press(Object *obj, Error **errp)
+{
+    return g_strdup(BCM6328_MACHINE(obj)->press);
+}
+
+static void bcm6328_set_press(Object *obj, const char *value, Error **errp)
+{
+    Bcm6328MachineState *bms = BCM6328_MACHINE(obj);
+
+    g_free(bms->press);
+    bms->press = g_strdup(value);
+}
+
 static void bcm6328_class_init(ObjectClass *oc, void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
@@ -780,6 +848,10 @@ static void bcm6328_class_init(ObjectClass *oc, void *data)
                                   bcm6328_set_blparams);
     object_class_property_set_description(oc, "blparams",
         "The bootloader's parameters, name=value, space-separated");
+    object_class_property_add_str(oc, "press", bcm6328_get_press,
+                                  bcm6328_set_press);
+    object_class_property_set_description(oc, "press",
+        "A button's GPIO line and when it is pressed, LINE@SECONDS");
 }
 
 static const TypeInfo bcm6328_machine_info = {
