@@ -48,6 +48,12 @@ class Ppdu(unittest.TestCase):
         self.assertEqual(p.air_us, 20 + 4 * 6 + 6)
         self.assertEqual(ppdu.decode(ack(A), ppdu.ENC_OFDM, band=5).air_us, 44)
 
+    def test_cck_at_5ghz(self):
+        m = ack(A)[ppdu.PLCP_LEN:]
+        cck = bytes((0x0A, 0x04)) + (8 * len(m)).to_bytes(2, "little") + b"\0\0" + m
+        self.assertEqual(ppdu.decode(cck, ppdu.ENC_CCK, band=2).errors, [])
+        self.assertEqual(ppdu.decode(cck, ppdu.ENC_CCK, band=5).errors, ["CCK at 5 GHz"])
+
     def test_bad_fcs_and_length(self):
         bad = bytearray(ack(A))
         bad[-1] ^= 1

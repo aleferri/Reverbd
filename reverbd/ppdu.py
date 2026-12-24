@@ -174,6 +174,8 @@ def decode(data, enc, band=2, short_preamble=False):
         if p.mbps:
             p.preamble_us, p.air_us = 20, air_ofdm(p.mbps, len(psdu), band)
     elif enc == ENC_CCK:
+        if band == 5:
+            p.errors.append("CCK at 5 GHz")
         p.mbps = CCK_MBPS.get(plcp[0])
         service, us = plcp[1], plcp[2] | plcp[3] << 8
         if p.mbps is None:
