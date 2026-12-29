@@ -226,6 +226,16 @@ static void bcm63268_cpu_reset(void *opaque)
     env->CP0_PRid = BMIPS4350_PRID;
     /* kseg3 unmapped, physical 0 */
     env->CP0_SegCtl0 &= ~0xffffULL;
+    /*
+     * useg (0x00000000-0x3fffffff) is where the first-stage nandloader sizes
+     * DRAM: it writes a marker at each power-of-two offset and reads it back to
+     * find the wrap. On the board those accesses reach DRAM while the loader
+     * runs from boot SRAM, so they never hit its own code. Here code and DRAM
+     * are one memory at physical 0, so point useg's segment (SegCtl2 CFG5) at
+     * the separate sizing aperture at 0x40000000 instead, leaving the loader's
+     * code at physical 0 intact. AM stays UK (unmapped, kernel), PA field = 2.
+     */
+    env->CP0_SegCtl2 = (env->CP0_SegCtl2 & ~0xffff0000ULL) | (0x0400ULL << 16);
     env->active_tc.PC = (int32_t)boot->entry;
     env->active_tc.gpr[4] = 2;
     env->active_tc.gpr[5] = (int32_t)(0x80000000 | boot->argv);
@@ -315,8 +325,9 @@ static void bcm63268_init(MachineState *machine)
     BcmBoot *boot;
     DeviceState *intc, *uart, *pcie;
 
-    if (machine->ram_size != 128 * MiB) {
-        error_report("bcm63268: the board has 128 MiB of RAM");
+    if (machine->ram_size != 128 * MiB && machine->ram_size != 256 * MiB) {
+        error_report("bcm63268: the board has 128 MiB of RAM "
+                     "(use 256 MiB to let the on-flash nandloader size it)");
         exit(1);
     }
 
@@ -327,6 +338,23 @@ static void bcm63268_init(MachineState *machine)
     cpu_mips_clock_init(cpu);
 
     memory_region_add_subregion(sysmem, 0, machine->ram);
+    /*
+     * Sizing aperture the nandloader probes through useg (see the reset code).
+     * It writes 0xffffffff at each power-of-two offset and watches offset 0 for
+     * the alias that marks the wrap, i.e. the size. Back it with a region of
+     * its own, apart from physical 0 so the probe never hits loader code, and
+     * alias it every 256 MiB across useg's physical span so the probe reads the
+     * 256 MiB wrap instead of a bus error off the end.
+     */
+    MemoryRegion *probe = g_new(MemoryRegion, 1);
+    memory_region_init_ram(probe, NULL, "bcm63268.dram-probe", 256 * MiB,
+                           &error_fatal);
+    for (hwaddr a = 0x40000000; a < 0x80000000; a += 256 * MiB) {
+        MemoryRegion *al = g_new(MemoryRegion, 1);
+        memory_region_init_alias(al, NULL, "bcm63268.dram-probe.alias", probe,
+                                 0, 256 * MiB);
+        memory_region_add_subregion(sysmem, a, al);
+    }
 
     create_unimplemented_device("bcm63268.periph", BCM_PERIPH_BASE,
                                 16 * MiB);
