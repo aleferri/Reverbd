@@ -27,6 +27,8 @@ It is for QEMU 8.2.2, Ubuntu's source (`qemu_8.2.2+ds.orig.tar.xz`):
     cp bcm63xx_uart.c hw/char/
     cp bcm63xx_uart.h include/hw/char/
     cp bcm63xx_ehci.c hw/usb/
+    cp bcm63xx_enetsw.c hw/net/
+    cp bcm63xx_enetsw.h include/hw/net/
     cp bcm63268.c bcm6328.c hw/mips/
     cp bcm63268_pcie.c hw/pci-host/
     cp bcm63268_pcie.h include/hw/pci-host/
@@ -53,7 +55,9 @@ which the gateway's own firmware boots from the flash and its `nmon.ko`'s
 `wl` drives a board behind it (`bus=pcie0`): `tg582n.md` and `tg582n/`. Its
 on-chip USB 2.0 host (`bcm63xx_ehci.c` with QEMU's `sysbus-ohci`) lets the
 firmware enumerate a `usb-storage` stick, which the gateway mounts and
-serves over SMB.
+serves over SMB. Its switch's MAC (`bcm63xx_enetsw.c`, the IUDMA engine)
+puts a LAN port on a QEMU network backend, on which `tg582n/lan.py` takes a
+lease from the gateway and pings it.
 `bcm63138` is the SoC of the Fastweb FASTGate (Askey RTV1907), on which a
 BCA 4.16 kernel boots and the FASTGate's `dhd` drives its 4366c0 behind
 PCIe 0, with BAR2, the dongle's memory (`bar2-size`): `fastgate.md` and

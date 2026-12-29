@@ -6,8 +6,8 @@
  * The CPU is TP0 of the BMIPS4350 as a MIPS32 R1 with its PRId; kseg3 is
  * unmapped onto 0x00000000-0x1fffffff (SegCtl), as the BMIPS leaves its
  * CBR at 0xff400000. The interrupt controller, the timers, the HS SPI
- * controller with its flash, the switch, the UART and the PCIe host are
- * models; the peripherals' other registers are a page that reads back
+ * controller with its flash, the switch and its MAC, the UART and the
+ * PCIe host are models; the peripherals' other registers are a page that reads back
  * what was written, with the values the kernel's clock and memory code
  * reads; the rest of the peripheral space reads 0 (unimplemented-device).
  * The SPI flash's read window at 0x18000000 is its array, which the image
@@ -39,11 +39,13 @@
 #include "elf.h"
 #include "hw/mips/mips.h"
 #include "hw/misc/unimp.h"
+#include "hw/net/bcm63xx_enetsw.h"
 #include "hw/net/mii.h"
 #include "hw/pci-host/bcm63268_pcie.h"
 #include "hw/qdev-properties.h"
 #include "hw/qdev-properties-system.h"
 #include "hw/sysbus.h"
+#include "net/net.h"
 #include "sysemu/reset.h"
 #include "sysemu/runstate.h"
 #include "sysemu/sysemu.h"
@@ -61,6 +63,9 @@
 #define BCM_OHCI            0x10002600
 #define BCM_USB_WINDOW_SZ   0x100
 #define BCM_MEMC            0x10003000
+#define BCM_ENETSW_DMA      0x1000d800
+#define BCM_ENETSW_CHAN     0x1000da00
+#define BCM_ENETSW_SRAM     0x1000dc00
 #define BCM_SWITCH          0x10e00000
 #define BCM_PCIE_REGS       0x10e40000
 #define BCM_PCIE_WINDOW     0x10f00000
@@ -81,6 +86,15 @@
 /* USB host: kernel irq 49/50 (BCM_6328_{OHCI0,EHCI0}_IRQ), intc line irq - 8 */
 #define BCM_IRQ_OHCI        41
 #define BCM_IRQ_EHCI        42
+/* The switch MAC's IUDMA: a line to each of the first two channel pairs */
+#define BCM_IRQ_ENETSW_RX0  32
+#define BCM_IRQ_ENETSW_RX1  33
+#define BCM_IRQ_ENETSW_TX0  34
+#define BCM_IRQ_ENETSW_TX1  35
+/* the channel the switch's IMP port delivers a received frame to */
+#define BCM_ENETSW_RX_CHAN  0
+/* the switch port the backend is the cable of: the one the firmware uses */
+#define BCM_ENETSW_PORT     3
 #define BCM_IRQS            64
 
 /*
@@ -558,7 +572,10 @@ static void bcm6328_periph(void *page, uint64_t ram_size, const char *press)
  * for the model ID (page 2, 0x30), the BCM5397's that nmon's b97e_init()
  * wants, and the MDIO master: a command at 0xb0, read (bit 30) or write
  * (bit 31) of PHY bits 29:25, register 24:20, data 15:0, the data read at
- * 0xb4. Every PHY is an internal EPHY (0362:5e80) with its link down. The
+ * 0xb4. Every PHY is an internal EPHY (0362:5e80); the port with a cable
+ * has its link up and its autonegotiation over, which is what the
+ * firmware's switch driver polls for (BMSR, then ANAR and ANLPAR, on PHYs
+ * 1 to 4, the four EPHYs of ports 0 to 3). The
  * ARL and VLAN tables' commands (page 5: 0x00, 0x08, 0x18, the search at
  * 0x30, 0x60) are done as soon as they start (bit 7), with nothing found.
  */
@@ -568,6 +585,8 @@ static void bcm6328_periph(void *page, uint64_t ram_size, const char *press)
 #define SW_SIZE             0x10000
 #define SW_START            0x80
 #define SW_SEARCH_VALID     0x01
+/* the EPHY of the port the network backend is the cable of */
+#define SW_PHY_LAN          (BCM_ENETSW_PORT + 1)
 
 static bool bcm_switch_command(hwaddr off)
 {
@@ -631,7 +650,7 @@ static const MemoryRegionOps bcm_switch_ops = {
     .impl.max_access_size = 4,
 };
 
-static BcmSwitch *bcm_switch_new(void)
+static BcmSwitch *bcm_switch_new(bool link)
 {
     BcmSwitch *s = g_new0(BcmSwitch, 1);
     int n;
@@ -647,6 +666,14 @@ static BcmSwitch *bcm_switch_new(void)
         s->phy[n][MII_PHYID1] = 0x0362;
         s->phy[n][MII_PHYID2] = 0x5e80;
         s->phy[n][MII_ANAR] = 0x01e1;
+    }
+    if (link) {
+        uint16_t *phy = s->phy[SW_PHY_LAN];
+
+        phy[MII_BMSR] |= MII_BMSR_LINK_ST | MII_BMSR_AN_COMP;
+        phy[MII_ANLPAR] = MII_ANLPAR_TXFD | MII_ANLPAR_TX |
+                          MII_ANLPAR_10FD | MII_ANLPAR_10 |
+                          MII_ANLPAR_CSMACD;
     }
     return s;
 }
@@ -821,6 +848,39 @@ static void bcm6328_usb(MemoryRegion *sysmem, DeviceState *intc)
                        qdev_get_gpio_in(intc, BCM_IRQ_OHCI));
 }
 
+/*
+ * The switch's MAC, the IUDMA at 0x1000d800 whose three register files the
+ * peripheral page would otherwise swallow. Its channels come in pairs, one
+ * receiving and one transmitting, and the BCM6328 has a line for each of
+ * the first two pairs; the firmware sets up all eight, takes what comes in
+ * on the first channel and sends on the fourth and the eighth.
+ */
+static void bcm6328_enetsw(MemoryRegion *sysmem, DeviceState *intc)
+{
+    static const hwaddr base[] = { BCM_ENETSW_DMA, BCM_ENETSW_CHAN,
+                                   BCM_ENETSW_SRAM };
+    static const int line[] = { BCM_IRQ_ENETSW_RX0, BCM_IRQ_ENETSW_TX0,
+                                BCM_IRQ_ENETSW_RX1, BCM_IRQ_ENETSW_TX1 };
+    DeviceState *enetsw = qdev_new(TYPE_BCM63XX_ENETSW);
+    SysBusDevice *sbd = SYS_BUS_DEVICE(enetsw);
+    int n;
+
+    qdev_prop_set_uint32(enetsw, "rx-chan", BCM_ENETSW_RX_CHAN);
+    qdev_prop_set_uint32(enetsw, "port", BCM_ENETSW_PORT);
+    if (nd_table[0].used) {
+        qemu_check_nic_model(&nd_table[0], TYPE_BCM63XX_ENETSW);
+        qdev_set_nic_properties(enetsw, &nd_table[0]);
+    }
+    sysbus_realize_and_unref(sbd, &error_fatal);
+    for (n = 0; n < ARRAY_SIZE(base); n++) {
+        memory_region_add_subregion_overlap(sysmem, base[n],
+                                            sysbus_mmio_get_region(sbd, n), 1);
+    }
+    for (n = 0; n < ARRAY_SIZE(line); n++) {
+        sysbus_connect_irq(sbd, n, qdev_get_gpio_in(intc, line[n]));
+    }
+}
+
 static void bcm6328_init(MachineState *machine)
 {
     Bcm6328MachineState *bms = BCM6328_MACHINE(machine);
@@ -860,7 +920,8 @@ static void bcm6328_init(MachineState *machine)
     stl_be_p(bcm_regs(sysmem, "bcm6328.cbr-tp", BCM_CBR + 0x10000, 64 * KiB, 0)
              + 0x40, 0x40 << 16);
     switch_mr = g_new(MemoryRegion, 1);
-    memory_region_init_io(switch_mr, NULL, &bcm_switch_ops, bcm_switch_new(),
+    memory_region_init_io(switch_mr, NULL, &bcm_switch_ops,
+                          bcm_switch_new(nd_table[0].used),
                           "bcm6328.switch", SW_SIZE);
     memory_region_add_subregion_overlap(sysmem, BCM_SWITCH, switch_mr, 1);
     timers_mr = g_new(MemoryRegion, 1);
@@ -898,6 +959,7 @@ static void bcm6328_init(MachineState *machine)
                        qdev_get_gpio_in(intc, BCM_IRQ_PCIE_RC));
 
     bcm6328_usb(sysmem, intc);
+    bcm6328_enetsw(sysmem, intc);
 
     boot = g_new0(BcmBoot, 1);
     boot->cpu = cpu;

@@ -18,6 +18,10 @@
 # PRESS is a button to press, its GPIO line and the virtual second:
 # 24@30 is the WPS button 30 s after power-on.
 #
+# NET is the network backend of the LAN port, "none" by default (the port
+# has no cable and its EPHY no link); "socket,connect=127.0.0.1:5555" puts
+# lan.py on the other end of it, "user" QEMU's own network.
+#
 # USB is a disk image (raw) for a usb-storage stick on the EHCI; the
 # firmware's usbmgr mounts it and the SMB plug-in serves it. usbdisk.sh
 # builds a FAT image. The stick is read/write: what the guest writes lands
@@ -32,7 +36,7 @@ QEMU=${QEMU:-qemu-system-mips}
 VMLINUX=$1 FLASH=$2 DIR=$3 TRACE=$4
 shift 4
 SUBSYS=${SUBSYS:-0x103c:0x182c} BAR=${BAR:-0x4000}
-RAM=${RAM:-128M} MEMSIZE=${MEMSIZE:-0x7f00000}
+RAM=${RAM:-128M} MEMSIZE=${MEMSIZE:-0x7f00000} NET=${NET:-none}
 mkdir -p "$DIR"
 SOCK=$DIR/board.sock
 BOARD=device-id=${DEVID:-0x4358},subsys-vendor=${SUBSYS%:*},subsys-id=${SUBSYS#*:}
@@ -52,7 +56,7 @@ USBOPT=
 
 timeout "${TIMEOUT:-1800}" "$QEMU" -M "bcm6328${PRESS:+,press=$PRESS}" -m "$RAM" -nographic \
 	-icount shift=1,sleep=off -kernel "$VMLINUX" \
-	-append "memsize=$MEMSIZE" \
+	-append "memsize=$MEMSIZE" -nic "$NET" \
 	-device "loader,file=$FLASH,addr=0x18000000,force-raw=on" \
 	-device "bcm-board,socket=$SOCK,bus=pcie0,$BOARD" \
 	$USBOPT \

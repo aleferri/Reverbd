@@ -79,7 +79,7 @@ diff -ruN a/hw/char/meson.build b/hw/char/meson.build
 diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 --- a/hw/mips/Kconfig
 +++ b/hw/mips/Kconfig
-@@ -4,6 +4,33 @@
+@@ -4,6 +4,34 @@
      select ISA_SUPERIO
      select PIIX
  
@@ -89,6 +89,7 @@ diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 +    depends on TCG && MIPS
 +    select UNIMP
 +    select BCM63XX_UART
++    select BCM63XX_ENETSW
 +    select BCM63268_PCIE
 +    select USB_OHCI
 +    select USB_EHCI_SYSBUS
@@ -158,6 +159,24 @@ diff -ruN a/hw/misc/meson.build b/hw/misc/meson.build
  system_ss.add(when: 'CONFIG_FW_CFG_DMA', if_true: files('vmcoreinfo.c'))
  system_ss.add(when: 'CONFIG_ISA_DEBUG', if_true: files('debugexit.c'))
  system_ss.add(when: 'CONFIG_ISA_TESTDEV', if_true: files('pc-testdev.c'))
+diff -ruN a/hw/net/Kconfig b/hw/net/Kconfig
+--- a/hw/net/Kconfig
++++ b/hw/net/Kconfig
+@@ -1,3 +1,6 @@
++config BCM63XX_ENETSW
++    bool
++
+ config DP8393X
+     bool
+ 
+diff -ruN a/hw/net/meson.build b/hw/net/meson.build
+--- a/hw/net/meson.build
++++ b/hw/net/meson.build
+@@ -1,3 +1,4 @@
++system_ss.add(when: 'CONFIG_BCM63XX_ENETSW', if_true: files('bcm63xx_enetsw.c'))
+ system_ss.add(when: 'CONFIG_DP8393X', if_true: files('dp8393x.c'))
+ system_ss.add(when: 'CONFIG_XEN_BUS', if_true: files('xen_nic.c'))
+ system_ss.add(when: 'CONFIG_NE2000_COMMON', if_true: files('ne2000.c'))
 diff -ruN a/hw/pci-host/Kconfig b/hw/pci-host/Kconfig
 --- a/hw/pci-host/Kconfig
 +++ b/hw/pci-host/Kconfig
