@@ -202,6 +202,79 @@ static const MemoryRegionOps bcm_ring_osc_ops = {
     .valid.max_access_size = 4,
 };
 
+/*
+ * NAND interface interrupt/ECC-status register at PERIPH + 0xb0. cferam reads
+ * it after every page to look for ECC errors (bit 0x80 correctable, 0x40
+ * uncorrectable) and writes it to clear. The plain register page would hand
+ * the written clear-mask straight back and look like a permanent correctable
+ * error, so read it as clear and swallow writes.
+ */
+#define BCM_NAND_INTR   0xb0
+
+static uint64_t bcm_nand_intr_read(void *o, hwaddr off, unsigned sz) { return 0; }
+static void bcm_nand_intr_write(void *o, hwaddr off, uint64_t val, unsigned sz) { }
+static const MemoryRegionOps bcm_nand_intr_ops = {
+    .read = bcm_nand_intr_read,
+    .write = bcm_nand_intr_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+/*
+ * Integrated-UDMA (IUDMA) channels the CFE Ethernet driver drives: config
+ * registers at +0xa00 (per channel, 0x10 apart) and a descriptor-ring state
+ * RAM at +0xc00. cferam transmits by filling a ring descriptor, setting its
+ * OWN bit (status halfword bit 15), enabling the TX channel at +0xa10, then
+ * spinning on the OWN bit. With no network the packet goes nowhere, so model
+ * just the completion: on the TX kick, clear OWN down the ring (whose base the
+ * driver left in the state RAM at +0xc10) up to the WRAP descriptor.
+ */
+#define BCM_IUDMA_BASE  0x1000d000
+#define BCM_IUDMA_TXCFG 0xa10
+#define BCM_IUDMA_TXBASE 0xc10
+#define BCM_DESC_OWN    0x8000
+#define BCM_DESC_WRAP   0x1000
+
+typedef struct {
+    MemoryRegion mr;
+    uint32_t regs[0x1000 / 4];
+} BcmIudma;
+
+static uint64_t bcm_iudma_read(void *opaque, hwaddr off, unsigned size)
+{
+    BcmIudma *s = opaque;
+    return s->regs[(off & 0xffc) >> 2];
+}
+
+static void bcm_iudma_write(void *opaque, hwaddr off, uint64_t val, unsigned size)
+{
+    BcmIudma *s = opaque;
+
+    s->regs[(off & 0xffc) >> 2] = val;
+    if (off == BCM_IUDMA_TXCFG && (val & 1)) {
+        hwaddr desc = s->regs[BCM_IUDMA_TXBASE >> 2];
+        for (int i = 0; i < 64 && desc; i++) {
+            uint16_t st = lduw_be_phys(&address_space_memory, desc + 2);
+            if (st & BCM_DESC_OWN) {
+                stw_be_phys(&address_space_memory, desc + 2, st & ~BCM_DESC_OWN);
+            }
+            if (st & BCM_DESC_WRAP) {
+                break;
+            }
+            desc += 8;
+        }
+    }
+}
+
+static const MemoryRegionOps bcm_iudma_ops = {
+    .read = bcm_iudma_read,
+    .write = bcm_iudma_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
 static void bcm_io(MemoryRegion *sysmem, const MemoryRegionOps *ops,
                    void *opaque, const char *name, hwaddr base, uint64_t size)
 {
@@ -252,17 +325,18 @@ static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
 }
 
 /*
- * The NAND flash controller the first-stage nandloader drives to read cferam.
- * Registers sit at PERIPH + 0x200: +0x04 command, +0x08 extended address,
- * +0x0c byte address, +0x6c status; a 512-byte page cache at +0x400 (PERIPH +
- * 0x600). The loader sets the byte address, issues a cache read (0x01000000),
- * waits on status, then reads the cache 512 bytes at a time. Model just that:
- * on a read command, copy 512 bytes from the flash image at the byte address
- * into the cache; report ready. The flash image is the raw NAND dump, taken
- * from $BCM_NAND (data-only, byte address = file offset); without it the cache
- * reads back erased.
+ * The NAND flash controller the nandloader and cferam drive. Registers sit at
+ * PERIPH + 0x200: +0x04 command, +0x08 extended address, +0x0c byte address,
+ * +0x6c status; a 512-byte page cache at +0x400 (PERIPH + 0x600) and a spare
+ * window at +0x20. Commands: 0x01000000 copies a 512-byte page from the flash
+ * image at the byte address into the cache; 0x07000000 presents the chip id at
+ * +0x60; 0x02000000 reads the spare. The flash image is the raw NAND dump from
+ * $BCM_NAND (data-only, byte address = file offset); without it pages read back
+ * erased.
  */
 #define BCM_NAND_REGS   0x200
+#define BCM_NAND_SPARE  0x20            /* PERIPH + 0x220, 0x02 spare read */
+#define BCM_NAND_SPARE_SZ 0x20
 #define BCM_NAND_CACHE  0x400           /* PERIPH + 0x600 */
 #define BCM_NAND_OP_READ 0x01000000
 
@@ -279,7 +353,21 @@ static uint64_t bcm_nand_read(void *opaque, hwaddr off, unsigned size)
     BcmNand *s = opaque;
 
     if (off == 0x6c) {
-        return 0xe0000000u;             /* controller + cache ready, no error */
+        /* The loader and cferam each wait on one of the top four status bits
+         * (0x8/4/2/1 << 28) for a command to finish; report all four done. */
+        return 0xf0000000u;
+    }
+    if (off == 0x60) {
+        /* Device ID (read by the 0x07 command): the board's S34ML02G100, a
+         * 2 Gbit SLC part. cferam needs it to recognise the NAND and skip the
+         * uninitialised-board setup. */
+        return 0x01da9095u;
+    }
+    if (off >= BCM_NAND_SPARE && off < BCM_NAND_SPARE + BCM_NAND_SPARE_SZ) {
+        /* Spare (OOB) read by the 0x02 command. The dump is data-only with no
+         * OOB, so synthesise erased spare: every bad-block marker 0xff marks
+         * the block good, letting cferam's bad-block scan pass the whole chip. */
+        return 0xffffffffu;
     }
     if (off >= BCM_NAND_CACHE && off + 4 <= BCM_NAND_CACHE + sizeof(s->cache)) {
         return ldl_be_p(s->cache + (off - BCM_NAND_CACHE));
@@ -296,6 +384,12 @@ static void bcm_nand_write(void *opaque, hwaddr off, uint64_t val, unsigned size
         s->addr = val;
         break;
     case 0x04:
+        if (val == 0x07000000u) {
+            break;                      /* device-id read: id served from 0x60 */
+        }
+        if (val == 0x02000000u) {
+            break;                      /* spare read: served from the 0x20 window */
+        }
         if (val == BCM_NAND_OP_READ) {
             if (s->flash && s->addr + sizeof(s->cache) <= s->flash_sz) {
                 memcpy(s->cache, s->flash + s->addr, sizeof(s->cache));
@@ -453,6 +547,10 @@ static void bcm63268_init(MachineState *machine)
     bcm63268_periph(bcm_regs(sysmem, "bcm63268.regs", BCM_PERIPH_BASE,
                              64 * KiB, 0));
     bcm_nand_init(sysmem);
+    bcm_io(sysmem, &bcm_nand_intr_ops, NULL, "bcm63268.nand-intr",
+           BCM_PERIPH_BASE + BCM_NAND_INTR, 4);
+    bcm_io(sysmem, &bcm_iudma_ops, g_new0(BcmIudma, 1),
+           "bcm63268.iudma", BCM_IUDMA_BASE, 0x1000);
     bcm_io(sysmem, &bcm_ring_osc_ops, g_new0(uint32_t, 2),
            "bcm63268.ring-osc", BCM_RING_OSC, 8);
     bcm_regs(sysmem, "bcm63268.nand-window", BCM_NAND_WINDOW, 1 * MiB, 0);
