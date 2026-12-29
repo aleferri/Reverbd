@@ -79,7 +79,7 @@ diff -ruN a/hw/char/meson.build b/hw/char/meson.build
 diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 --- a/hw/mips/Kconfig
 +++ b/hw/mips/Kconfig
-@@ -4,6 +4,30 @@
+@@ -4,6 +4,33 @@
      select ISA_SUPERIO
      select PIIX
  
@@ -90,6 +90,9 @@ diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 +    select UNIMP
 +    select BCM63XX_UART
 +    select BCM63268_PCIE
++    select USB_OHCI
++    select USB_EHCI_SYSBUS
++    select USB_STORAGE_CLASSIC
 +
 +config BCM4704
 +    bool
@@ -197,6 +200,17 @@ diff -ruN a/hw/pci-host/meson.build b/hw/pci-host/meson.build
  pci_ss.add(when: 'CONFIG_PCI_BONITO', if_true: files('bonito.c'))
  pci_ss.add(when: 'CONFIG_GT64120', if_true: files('gt64120.c'))
  pci_ss.add(when: 'CONFIG_PCI_EXPRESS_DESIGNWARE', if_true: files('designware.c'))
+diff -ruN a/hw/usb/meson.build b/hw/usb/meson.build
+--- a/hw/usb/meson.build
++++ b/hw/usb/meson.build
+@@ -18,6 +18,7 @@
+ system_ss.add(when: 'CONFIG_USB_EHCI', if_true: files('hcd-ehci.c'))
+ system_ss.add(when: 'CONFIG_USB_EHCI_PCI', if_true: files('hcd-ehci-pci.c'))
+ system_ss.add(when: 'CONFIG_USB_EHCI_SYSBUS', if_true: files('hcd-ehci.c', 'hcd-ehci-sysbus.c'))
++system_ss.add(when: 'CONFIG_USB_EHCI_SYSBUS', if_true: files('bcm63xx_ehci.c'))
+ system_ss.add(when: 'CONFIG_USB_XHCI', if_true: files('hcd-xhci.c'))
+ system_ss.add(when: 'CONFIG_USB_XHCI_PCI', if_true: files('hcd-xhci-pci.c'))
+ system_ss.add(when: 'CONFIG_USB_XHCI_SYSBUS', if_true: files('hcd-xhci-sysbus.c'))
 diff -ruN a/meson.build b/meson.build
 --- a/meson.build
 +++ b/meson.build

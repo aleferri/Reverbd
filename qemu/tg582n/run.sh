@@ -18,6 +18,11 @@
 # PRESS is a button to press, its GPIO line and the virtual second:
 # 24@30 is the WPS button 30 s after power-on.
 #
+# USB is a disk image (raw) for a usb-storage stick on the EHCI; the
+# firmware's usbmgr mounts it and the SMB plug-in serves it. usbdisk.sh
+# builds a FAT image. The stick is read/write: what the guest writes lands
+# in the image.
+#
 # Virtual time runs on instructions (-icount, sleep=off). TIMEOUT (seconds,
 # default 1800) ends it.
 set -eu
@@ -42,10 +47,14 @@ while [ ! -S "$SOCK" ]; do
 	sleep 0.2
 done
 
+USBOPT=
+[ -z "${USB:-}" ] || USBOPT="-drive if=none,id=usb0,file=$USB,format=raw -device usb-storage,drive=usb0,removable=on"
+
 timeout "${TIMEOUT:-1800}" "$QEMU" -M "bcm6328${PRESS:+,press=$PRESS}" -m "$RAM" -nographic \
 	-icount shift=1,sleep=off -kernel "$VMLINUX" \
 	-append "memsize=$MEMSIZE" \
 	-device "loader,file=$FLASH,addr=0x18000000,force-raw=on" \
 	-device "bcm-board,socket=$SOCK,bus=pcie0,$BOARD" \
+	$USBOPT \
 	> "$DIR/console.log" 2>&1 || true
 wait

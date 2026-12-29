@@ -26,6 +26,7 @@ It is for QEMU 8.2.2, Ubuntu's source (`qemu_8.2.2+ds.orig.tar.xz`):
     cp bcm63138_pcie.h include/hw/pci-host/
     cp bcm63xx_uart.c hw/char/
     cp bcm63xx_uart.h include/hw/char/
+    cp bcm63xx_ehci.c hw/usb/
     cp bcm63268.c bcm6328.c hw/mips/
     cp bcm63268_pcie.c hw/pci-host/
     cp bcm63268_pcie.h include/hw/pci-host/
@@ -49,7 +50,10 @@ Netgear D6220's SoC with its PCIe host, on which the D6220's own kernel and
 `bcm6328` is the Technicolor TG582n's SoC with its HS SPI flash and the
 same PCIe host at the BCM6328's addresses (`window-base`, `bar0-swap`), on
 which the gateway's own firmware boots from the flash and its `nmon.ko`'s
-`wl` drives a board behind it (`bus=pcie0`): `tg582n.md` and `tg582n/`.
+`wl` drives a board behind it (`bus=pcie0`): `tg582n.md` and `tg582n/`. Its
+on-chip USB 2.0 host (`bcm63xx_ehci.c` with QEMU's `sysbus-ohci`) lets the
+firmware enumerate a `usb-storage` stick, which the gateway mounts and
+serves over SMB.
 `bcm63138` is the SoC of the Fastweb FASTGate (Askey RTV1907), on which a
 BCA 4.16 kernel boots and the FASTGate's `dhd` drives its 4366c0 behind
 PCIe 0, with BAR2, the dongle's memory (`bar2-size`): `fastgate.md` and

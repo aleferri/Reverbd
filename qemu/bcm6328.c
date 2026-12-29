@@ -57,6 +57,9 @@
 #define BCM_UART0           0x10000100
 #define BCM_HSSPI           0x10001000
 #define BCM_MISC            0x10001800
+#define BCM_EHCI            0x10002500
+#define BCM_OHCI            0x10002600
+#define BCM_USB_WINDOW_SZ   0x100
 #define BCM_MEMC            0x10003000
 #define BCM_SWITCH          0x10e00000
 #define BCM_PCIE_REGS       0x10e40000
@@ -75,6 +78,9 @@
 /* Internal interrupts, the kernel's numbers less INTERNAL_ISR_TABLE_OFFSET */
 #define BCM_IRQ_UART        28
 #define BCM_IRQ_PCIE_RC     23
+/* USB host: kernel irq 49/50 (BCM_6328_{OHCI0,EHCI0}_IRQ), intc line irq - 8 */
+#define BCM_IRQ_OHCI        41
+#define BCM_IRQ_EHCI        42
 #define BCM_IRQS            64
 
 /*
@@ -725,6 +731,96 @@ static uint32_t bcm6328_load(MachineState *machine)
     return entry;
 }
 
+/*
+ * The on-chip USB 2.0 host: an EHCI at 0x10002500 and an OHCI at
+ * 0x10002600, standard controllers the firmware's ehci-hcd and ohci-hcd
+ * drive (as the on-chip PCI functions 0000:00:0a.0 and 0000:00:09.0, whose
+ * BARs the kernel pins to these addresses). USBH_PRIV at 0x10002700 stays
+ * in the peripheral read-back page, which the host's init only writes.
+ *
+ * The TG582n is big-endian and the firmware accesses the host controllers
+ * big-endian (what the USBH_PRIV swap bits set up on the hardware), but
+ * QEMU's EHCI and OHCI model their registers little-endian. Each controller
+ * is reached through a big-endian bridge that forwards every access to the
+ * controller's own address space at the matching little-endian width, so
+ * register values are presented in the CPU's order and not byte-swapped.
+ * The bridge window is 0x100, so the EHCI's 4 KiB region does not shadow the
+ * OHCI or USBH_PRIV. A usb-storage device given on the command line
+ * enumerates on the EHCI at high speed.
+ */
+static uint64_t bcm_usb_be_read(void *opaque, hwaddr off, unsigned size)
+{
+    AddressSpace *as = opaque;
+
+    switch (size) {
+    case 1:
+        return address_space_ldub(as, off, MEMTXATTRS_UNSPECIFIED, NULL);
+    case 2:
+        return address_space_lduw_le(as, off, MEMTXATTRS_UNSPECIFIED, NULL);
+    default:
+        return address_space_ldl_le(as, off, MEMTXATTRS_UNSPECIFIED, NULL);
+    }
+}
+
+static void bcm_usb_be_write(void *opaque, hwaddr off, uint64_t val,
+                             unsigned size)
+{
+    AddressSpace *as = opaque;
+
+    switch (size) {
+    case 1:
+        address_space_stb(as, off, val, MEMTXATTRS_UNSPECIFIED, NULL);
+        break;
+    case 2:
+        address_space_stw_le(as, off, val, MEMTXATTRS_UNSPECIFIED, NULL);
+        break;
+    default:
+        address_space_stl_le(as, off, val, MEMTXATTRS_UNSPECIFIED, NULL);
+        break;
+    }
+}
+
+static const MemoryRegionOps bcm_usb_be_ops = {
+    .read = bcm_usb_be_read,
+    .write = bcm_usb_be_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static void bcm_usb_bridge(MemoryRegion *sysmem, hwaddr base, DeviceState *dev,
+                           const char *name)
+{
+    MemoryRegion *ctrl = sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0);
+    AddressSpace *as = g_new0(AddressSpace, 1);
+    MemoryRegion *mr = g_new(MemoryRegion, 1);
+
+    address_space_init(as, ctrl, name);
+    memory_region_init_io(mr, NULL, &bcm_usb_be_ops, as, name,
+                          BCM_USB_WINDOW_SZ);
+    memory_region_add_subregion_overlap(sysmem, base, mr, 1);
+}
+
+static void bcm6328_usb(MemoryRegion *sysmem, DeviceState *intc)
+{
+    DeviceState *ehci, *ohci;
+
+    ehci = qdev_new("bcm63xx-ehci");
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(ehci), &error_fatal);
+    bcm_usb_bridge(sysmem, BCM_EHCI, ehci, "bcm6328.ehci");
+    sysbus_connect_irq(SYS_BUS_DEVICE(ehci), 0,
+                       qdev_get_gpio_in(intc, BCM_IRQ_EHCI));
+
+    ohci = qdev_new("sysbus-ohci");
+    qdev_prop_set_uint32(ohci, "num-ports", 1);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(ohci), &error_fatal);
+    bcm_usb_bridge(sysmem, BCM_OHCI, ohci, "bcm6328.ohci");
+    sysbus_connect_irq(SYS_BUS_DEVICE(ohci), 0,
+                       qdev_get_gpio_in(intc, BCM_IRQ_OHCI));
+}
+
 static void bcm6328_init(MachineState *machine)
 {
     Bcm6328MachineState *bms = BCM6328_MACHINE(machine);
@@ -800,6 +896,8 @@ static void bcm6328_init(MachineState *machine)
         sysbus_mmio_get_region(SYS_BUS_DEVICE(pcie), 1), 1);
     sysbus_connect_irq(SYS_BUS_DEVICE(pcie), 0,
                        qdev_get_gpio_in(intc, BCM_IRQ_PCIE_RC));
+
+    bcm6328_usb(sysmem, intc);
 
     boot = g_new0(BcmBoot, 1);
     boot->cpu = cpu;
