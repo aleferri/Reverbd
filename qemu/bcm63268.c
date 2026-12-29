@@ -330,6 +330,11 @@ static void bcm63268_init(MachineState *machine)
 
     create_unimplemented_device("bcm63268.periph", BCM_PERIPH_BASE,
                                 16 * MiB);
+    /* Boot/NAND/SPI register space the first-stage nandloader and CFE poke
+     * (e.g. 0x1fa00000); read back 0 so they don't take a bus error. Only
+     * needed to run the on-flash bootloaders, not to boot a -kernel ELF. */
+    create_unimplemented_device("bcm63268.boot-regs", 0x1a000000,
+                                0x06000000);
     bcm63268_periph(bcm_regs(sysmem, "bcm63268.regs", BCM_PERIPH_BASE,
                              64 * KiB, 0));
     bcm_io(sysmem, &bcm_ring_osc_ops, g_new0(uint32_t, 2),
