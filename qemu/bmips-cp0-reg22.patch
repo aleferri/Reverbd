@@ -1,0 +1,36 @@
+diff --git a/target/mips/tcg/translate.c b/target/mips/tcg/translate.c
+index 13e43fa..51595c0 100644
+--- a/target/mips/tcg/translate.c
++++ b/target/mips/tcg/translate.c
+@@ -5902,7 +5902,14 @@ static void gen_mfc0(DisasContext *ctx, TCGv arg, int reg, int sel)
+         }
+         break;
+     case CP0_REGISTER_22:
+-        tcg_gen_movi_tl(arg, 0); /* unimplemented */
++        /*
++         * Implementation-dependent "Diagnostic". On the BMIPS4350 it is the
++         * Broadcom cache/memory command register: software issues a command
++         * and spins until bit 28 reads back set ("operation complete"). With
++         * no cache to model, report every operation as already done so the
++         * first-stage nandloader's cache-init loops fall through.
++         */
++        tcg_gen_movi_tl(arg, 0x10000000);
+         register_name = "'Diagnostic"; /* implementation dependent */
+         break;
+     case CP0_REGISTER_23:
+@@ -7395,7 +7402,14 @@ static void gen_dmfc0(DisasContext *ctx, TCGv arg, int reg, int sel)
+         }
+         break;
+     case CP0_REGISTER_22:
+-        tcg_gen_movi_tl(arg, 0); /* unimplemented */
++        /*
++         * Implementation-dependent "Diagnostic". On the BMIPS4350 it is the
++         * Broadcom cache/memory command register: software issues a command
++         * and spins until bit 28 reads back set ("operation complete"). With
++         * no cache to model, report every operation as already done so the
++         * first-stage nandloader's cache-init loops fall through.
++         */
++        tcg_gen_movi_tl(arg, 0x10000000);
+         register_name = "'Diagnostic"; /* implementation dependent */
+         break;
+     case CP0_REGISTER_23:
