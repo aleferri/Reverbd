@@ -251,6 +251,93 @@ static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
     return memory_region_get_ram_ptr(mr);
 }
 
+/*
+ * The NAND flash controller the first-stage nandloader drives to read cferam.
+ * Registers sit at PERIPH + 0x200: +0x04 command, +0x08 extended address,
+ * +0x0c byte address, +0x6c status; a 512-byte page cache at +0x400 (PERIPH +
+ * 0x600). The loader sets the byte address, issues a cache read (0x01000000),
+ * waits on status, then reads the cache 512 bytes at a time. Model just that:
+ * on a read command, copy 512 bytes from the flash image at the byte address
+ * into the cache; report ready. The flash image is the raw NAND dump, taken
+ * from $BCM_NAND (data-only, byte address = file offset); without it the cache
+ * reads back erased.
+ */
+#define BCM_NAND_REGS   0x200
+#define BCM_NAND_CACHE  0x400           /* PERIPH + 0x600 */
+#define BCM_NAND_OP_READ 0x01000000
+
+typedef struct {
+    MemoryRegion mr;
+    uint32_t addr;
+    const uint8_t *flash;
+    uint64_t flash_sz;
+    uint8_t cache[512];
+} BcmNand;
+
+static uint64_t bcm_nand_read(void *opaque, hwaddr off, unsigned size)
+{
+    BcmNand *s = opaque;
+
+    if (off == 0x6c) {
+        return 0xe0000000u;             /* controller + cache ready, no error */
+    }
+    if (off >= BCM_NAND_CACHE && off + 4 <= BCM_NAND_CACHE + sizeof(s->cache)) {
+        return ldl_be_p(s->cache + (off - BCM_NAND_CACHE));
+    }
+    return 0;
+}
+
+static void bcm_nand_write(void *opaque, hwaddr off, uint64_t val, unsigned size)
+{
+    BcmNand *s = opaque;
+
+    switch (off) {
+    case 0x0c:
+        s->addr = val;
+        break;
+    case 0x04:
+        if (val == BCM_NAND_OP_READ) {
+            if (s->flash && s->addr + sizeof(s->cache) <= s->flash_sz) {
+                memcpy(s->cache, s->flash + s->addr, sizeof(s->cache));
+            } else {
+                memset(s->cache, 0xff, sizeof(s->cache));
+            }
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+static const MemoryRegionOps bcm_nand_ops = {
+    .read = bcm_nand_read,
+    .write = bcm_nand_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+static void bcm_nand_init(MemoryRegion *sysmem)
+{
+    BcmNand *s = g_new0(BcmNand, 1);
+    const char *path = getenv("BCM_NAND");
+
+    if (path) {
+        gchar *data = NULL;
+        gsize len = 0;
+        if (g_file_get_contents(path, &data, &len, NULL)) {
+            s->flash = (const uint8_t *)data;
+            s->flash_sz = len;
+        } else {
+            warn_report("bcm63268: cannot read NAND image %s", path);
+        }
+    }
+    memory_region_init_io(&s->mr, NULL, &bcm_nand_ops, s, "bcm63268.nand",
+                          0x800);
+    memory_region_add_subregion_overlap(sysmem, BCM_PERIPH_BASE + BCM_NAND_REGS,
+                                         &s->mr, 2);
+}
+
 static void bcm63268_periph(void *page)
 {
     stl_be_p(page + 0x0000, BCM63268_REV_ID);
@@ -365,6 +452,7 @@ static void bcm63268_init(MachineState *machine)
                                 0x06000000);
     bcm63268_periph(bcm_regs(sysmem, "bcm63268.regs", BCM_PERIPH_BASE,
                              64 * KiB, 0));
+    bcm_nand_init(sysmem);
     bcm_io(sysmem, &bcm_ring_osc_ops, g_new0(uint32_t, 2),
            "bcm63268.ring-osc", BCM_RING_OSC, 8);
     bcm_regs(sysmem, "bcm63268.nand-window", BCM_NAND_WINDOW, 1 * MiB, 0);
