@@ -1,22 +1,22 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Boot the ADB/OpenRG kernel on the bcm63268 machine (adbvox.md).
+# Boot the gateway's kernel on the bcm63268 machine without its boot chain,
+# the way RGLoader starts it (adbvox.md).
 #
-#   run.sh VMLINUX NAND [MAINFS]
+#   run.sh VMLINUX DUMP ROOT
 #
-# VMLINUX is mkelf.py's ELF, NAND extract.py's first block. With MAINFS
-# (the cramfs) the kernel mounts it as root and runs OpenRG's init; without
-# it the boot stops where the real root would be mounted. TIMEOUT (seconds,
-# default 900) ends the run.
+# VMLINUX is mkelf.py's ELF of extract.py's kernel, DUMP the NAND dump the
+# machine serves as the flash, ROOT extract.py's "offset,size" of that
+# image's root inside the OpenRG volume. The kernel reads the root from the
+# flash itself, through UBI, so there is no -initrd. maxcpus=1: TP1 is woken
+# by a software interrupt the one modelled CPU does not have, and __cpu_up()
+# waits for it without a timeout. TIMEOUT (seconds, default 900) ends the run.
 set -eu
 QEMU=${QEMU:-qemu-system-mips}
-VMLINUX=$1 NAND=$2 MAINFS=${3:-}
-APPEND="console=ttyS0,115200 maxcpus=1"
-set -- -M bcm63268 -m 128M -nographic -icount shift=1,sleep=off \
-    -kernel "$VMLINUX" \
-    -device "loader,file=$NAND,addr=0x18000000,force-raw=on"
-if [ "$MAINFS" ]; then
-    APPEND="$APPEND root=/dev/ram0 rootfstype=cramfs rw init=/bin/init"
-    set -- "$@" -initrd "$MAINFS"
-fi
-exec timeout "${TIMEOUT:-900}" "$QEMU" "$@" -append "$APPEND"
+VMLINUX=$1 DUMP=$2 ROOT=$3
+OFFSET=${ROOT%,*}
+APPEND="console=ttyS0,115200 maxcpus=1 RG_MAINFS=2"
+APPEND="$APPEND RG_MAINFS_OFFSET=${OFFSET#0x} mainfs_in_mtd.part=$ROOT"
+export BCM_NAND="$DUMP"
+exec timeout "${TIMEOUT:-900}" "$QEMU" -M bcm63268 -m 256M -nographic \
+	-kernel "$VMLINUX" -append "$APPEND"

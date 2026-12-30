@@ -3,34 +3,56 @@
 An ADB/Fastweb gateway, board id `963168VX` (`963168_ADBVOX25`): a BCM63268
 running OpenRG with Linux 2.6.21.5 SMP. It reuses the `bcm63268` machine
 (`d6220.md`), modelled for the D6220's 3.4 kernel; same SoC, so the UART,
-timer, PERF/MISC and intc match. The PLL/BPCM registers answer what the
-D6220's kernel waits on, so the 2.6.21 BSP may stall elsewhere: that is the
-first thing to read off the console.
+timer, PERF/MISC and intc match, and the PLL/BPCM registers answer the
+2.6.21 BSP as well. It boots either from the dump alone, through the
+gateway's own loaders, or with the kernel handed to the machine.
 
 ## From a NAND dump
 
     adbvox/extract.py DUMP out
 
-writes `out/vmlinux.bin` (the kernel, gunzipped from the OpenRG UBI
-volume's image), `out/nand.bin` (the first NAND block, NVRAM at 0x580,
-board id `963168VX`) and `out/mainfs.cramfs` (the OpenRG root). Then
+The OpenRG UBI volume holds two images, a gzipped kernel and the root
+after it; the last is the one the gateway boots. extract.py writes that
+image's `out/vmlinux.bin` and `out/mainfs.cramfs`, plus `out/nand.bin`
+(the first NAND block, NVRAM at 0x580, board id `963168VX`), and prints
+the root's offset and size inside the volume:
 
-    adbvox/mkelf.py out/vmlinux.bin out/vmlinux.elf
+    image 1 of 2: kernel at 0x01F40F4F, root at 0x024C531F,15138816
 
-wraps the kernel as an ELF at 0x80010000 for the machine's `load_elf()`.
-The absolute refs in the image (a `j` to 0x80016f08, a ref to 0x803a9480)
-place the link address there, ~3.8 MiB of kernel before the initramfs.
+Then
+
+    adbvox/mkelf.py out/vmlinux.bin out/vmlinux.elf 0x80010000 0x803d0000
+
+wraps the kernel as an ELF for the machine's `load_elf()`. It is linked at
+0x80010000 but starts at its `kernel_entry` well inside, 0x803d0000 here
+and 0x801f3000 for the RGLoader in the flash's JFFS2; there is data, not
+code, at the link address.
 
 ## Running
 
     QEMU=.../qemu-system-mips \
-        adbvox/run.sh out/vmlinux.elf out/nand.bin out/mainfs.cramfs
+        adbvox/run.sh out/vmlinux.elf DUMP 0x024C531F,15138816
 
-The cramfs goes in as the ramdisk root; the kernel's own cramfs driver
-reads the Broadcom cramfs-LZMA blocks, which host tools do not. Without the
-cramfs the boot stops where the real root would mount. `maxcpus=1`: the
-second thread is woken by a software interrupt the one modelled CPU does
-not have.
+The dump goes in as the flash (`$BCM_NAND`), and the kernel reads its root
+from it the way it does on the gateway: UBI attaches, the root's offset
+and size become the `mainfs` partition inside the OpenRG volume and
+`/rdinit` mounts it from `/dev/mtdblock6`. There is no `-initrd`.
+
+The machine leaves RGLoader's seal in a3, without which this kernel keeps
+to the command line in its own text and `-append` never reaches it, nor
+does `maxcpus=1`, which it needs: TP1 is woken by a software interrupt the
+one modelled CPU does not have, and `__cpu_up()` waits for it without a
+timeout.
+
+What runs then is the gateway's own userspace: `/rdinit` and the Jungo and
+Broadcom modules it loads, klog, pppoa and pppos, BPM, ingress QoS. It
+stops in the FAP driver, which waits on a forwarding processor's boot word
+at 0x10c01bfc with interrupts off, so the jiffies its timeout reads never
+move. Stubbing that word ready for both processors takes the boot further:
+OpenRG's `one_module` loads with the operator's licence key, and then the
+Ethernet driver asks the FAP's PSM for its buffer descriptors, finds
+nothing there and leaves the device uninitialised. The two 4KE forwarding
+cores want modelling, not a stub.
 
 ## The kernel
 
@@ -87,11 +109,12 @@ CFE reads back after every block included (`bcm63268.c`).
 
 - The machine is the D6220's: the 2.6.21 kernel's clock/PLL waits are not
   confirmed against its BPCM model.
-- OpenRG's init brings up hardware (switch, FAP, NAND) the machine does not
-  model; `init=/bin/sh` reaches a shell past it.
-- From the real CFE the boot ends in `__cpu_up()`: TP1 is not modelled and
-  the command line that would say `maxcpus=1` is RGLoader's, not CFE's.
+- The boot ends in the FAP driver's handshake with the forwarding
+  processors, which are not modelled.
+- From the real CFE it ends earlier, in `__cpu_up()`: TP1 is not modelled
+  and the command line that would say `maxcpus=1` is RGLoader's, not CFE's,
+  so the chain cannot be told to skip it from outside.
 - The NAND controller is read-only: a page read into the cache, the chip
   id, the spare and the two configuration registers. Erase and program are
-  not modelled, so the kernel's driver can read the flash but UBI has
-  nothing to write to.
+  not modelled. UBI attaches and the root mounts off it, but anything the
+  gateway writes to its flash will not.
