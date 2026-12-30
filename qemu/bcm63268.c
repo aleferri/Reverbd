@@ -47,6 +47,13 @@
 #define BCM_MISC            0x10001800
 #define BCM_MEMC            0x10003000
 #define BCM_PCIE_REGS       0x106e0000
+/*
+ * What RGLoader leaves in a3 when it starts the gateway's kernel. That kernel
+ * reads the argc and argv of a0 and a1 only when it finds this there, and
+ * takes its command line from its own text when it does not, -append and all.
+ */
+#define BCM_BOOT_SEAL       0x59eeb001
+
 #define BCM_NAND_WINDOW     0x18000000
 #define BCM_NAND_WINDOW_SZ  (32 * MiB)   /* up to the boot registers */
 #define BCM_CBR             0x1f400000
@@ -324,6 +331,7 @@ static void bcm63268_cpu_reset(void *opaque)
     env->active_tc.PC = (int32_t)boot->entry;
     env->active_tc.gpr[4] = 2;
     env->active_tc.gpr[5] = (int32_t)(0x80000000 | boot->argv);
+    env->active_tc.gpr[7] = BCM_BOOT_SEAL;
 }
 
 static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
