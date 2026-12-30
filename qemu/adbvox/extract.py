@@ -3,14 +3,22 @@
 """Pull the kernel, NVRAM block and rootfs out of an ADB/OpenRG BCM63268
 NAND dump, for the bcm63268 machine (adbvox.md).
 
-    extract.py DUMP OUTDIR
+    extract.py DUMP OUTDIR [IMAGE]
+
+The OpenRG volume holds one image per slot, a gzipped kernel and the root
+after it. IMAGE picks one, the last by default, which is the one the
+gateway booted in the dump this was written against.
 
 Writes, in OUTDIR:
-  vmlinux.bin    the kernel, gunzipped from the OpenRG image
+  vmlinux.bin    the image's kernel, gunzipped (its entry is not the link
+                 address: mkelf.py takes it)
   nand.bin       the dump's first NAND block (NVRAM at 0x580, for the
                  boot window at 0x18000000)
   mainfs.cramfs  the OpenRG root (Broadcom cramfs-LZMA; the guest's cramfs
                  driver reads it, host tools do not)
+
+and prints the root's offset and size inside the volume, which is what
+RGLoader passes the kernel and what run.sh wants.
 """
 import os
 import re
@@ -55,8 +63,35 @@ def read_vol(vols, vol_id):
     return b''.join(d[l] for l in sorted(d))
 
 
+CRAMFS = b'\x45\x3d\xcd\x28'
+
+
+def roots_of(vol):
+    """(offset, size) of each image's root in the volume, in order."""
+    out = []
+    for m in re.finditer(re.escape(CRAMFS), vol):
+        size = struct.unpack('<I', vol[m.start() + 4:m.start() + 8])[0]
+        out.append((m.start(), size))
+    return out
+
+
+def kernel_before(vol, end):
+    """The image's kernel is the last gzip before its root."""
+    for m in reversed([m for m in re.finditer(b'\x1f\x8b\x08', vol)
+                       if m.start() < end]):
+        try:
+            out = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(
+                vol[m.start():])
+        except zlib.error:
+            continue
+        if b'Linux version' in out:
+            return m.start(), out
+    raise SystemExit('kernel gzip not found')
+
+
 def main():
     dump, outdir = sys.argv[1], sys.argv[2]
+    image = int(sys.argv[3], 0) if len(sys.argv) > 3 else -1
     os.makedirs(outdir, exist_ok=True)
     img = open(dump, 'rb').read()
 
@@ -66,22 +101,17 @@ def main():
     vols, layout = ubi_volumes(img[ubi:])
     openrg = read_vol(vols, vol_id_of(layout, b'OpenRG'))
 
-    for m in re.finditer(b'\x1f\x8b\x08', openrg):
-        try:
-            out = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(openrg[m.start():])
-        except zlib.error:
-            continue
-        if b'Linux version' in out:
-            open(os.path.join(outdir, 'vmlinux.bin'), 'wb').write(out)
-            break
-    else:
-        raise SystemExit('kernel gzip not found')
+    roots = roots_of(openrg)
+    if not roots:
+        raise SystemExit('no root found')
+    root, size = roots[image]
+    koff, kernel = kernel_before(openrg, root)
 
-    c = openrg.find(b'\x45\x3d\xcd\x28')
-    if c < 0:
-        raise SystemExit('cramfs not found')
-    size = struct.unpack('<I', openrg[c + 4:c + 8])[0]
-    open(os.path.join(outdir, 'mainfs.cramfs'), 'wb').write(openrg[c:c + size])
+    open(os.path.join(outdir, 'vmlinux.bin'), 'wb').write(kernel)
+    open(os.path.join(outdir, 'mainfs.cramfs'), 'wb').write(openrg[root:root + size])
+    i = roots.index((root, size))
+    print('image %d of %d: kernel at 0x%08X, root at 0x%08X,%d'
+          % (i, len(roots), koff, root, size))
 
 
 if __name__ == '__main__':
