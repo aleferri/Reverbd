@@ -342,6 +342,7 @@ static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
 #define BCM_NAND_CONFIG 0x48            /* geometry */
 #define BCM_NAND_CACHE  0x400           /* PERIPH + 0x600 */
 #define BCM_NAND_OP_READ 0x01000000
+#define BCM_NAND_BLOCK  (128 * KiB)     /* the part's erase block */
 
 /*
  * Config as the boot ROM leaves it for the S34ML02G100: block size 128 KiB
@@ -352,6 +353,19 @@ static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
  * scans one chunk in eight and never finds all of cferam's nodes.
  */
 #define BCM_NAND_CONFIG_VAL 0x16100000
+
+/*
+ * The spare of the first 512-byte chunk of a block, as CFE's JFFS2 wrote it:
+ * the 8-byte cleanmarker node (magic 0x1985, nodetype 0x2003, length 8) in the
+ * free bytes of the layout, around the bad-block markers at 0 and 1 and the
+ * three ECC bytes at 6 to 8. After every block read cferam reads this spare
+ * back and takes the block only when the eight free bytes are the cleanmarker,
+ * so an all-erased spare fails every read of the JFFS2 and no kernel is found.
+ */
+static const uint8_t bcm_nand_cleanmarker[16] = {
+    0xff, 0xff, 0x19, 0x85, 0x20, 0x03, 0xff, 0xff,
+    0xff, 0x00, 0x00, 0x00, 0x08, 0xff, 0xff, 0xff,
+};
 
 typedef struct {
     MemoryRegion mr;
@@ -381,9 +395,16 @@ static uint64_t bcm_nand_read(void *opaque, hwaddr off, unsigned size)
         return s->config;
     }
     if (off >= BCM_NAND_SPARE && off < BCM_NAND_SPARE + BCM_NAND_SPARE_SZ) {
-        /* Spare (OOB) read by the 0x02 command. The dump is data-only with no
-         * OOB, so synthesise erased spare: every bad-block marker 0xff marks
-         * the block good, letting cferam's bad-block scan pass the whole chip. */
+        /* Spare (OOB) of the chunk at the byte address, read by the 0x02
+         * command. The dump is data-only with no OOB, so synthesise it: erased
+         * everywhere, which marks every block good for the bad-block scan, and
+         * the cleanmarker on the chunk that opens a block. */
+        hwaddr i = off - BCM_NAND_SPARE;
+
+        if (s->addr % BCM_NAND_BLOCK == 0 &&
+            i + 4 <= sizeof(bcm_nand_cleanmarker)) {
+            return ldl_be_p(bcm_nand_cleanmarker + i);
+        }
         return 0xffffffffu;
     }
     if (off >= BCM_NAND_CACHE && off + 4 <= BCM_NAND_CACHE + sizeof(s->cache)) {
