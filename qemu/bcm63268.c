@@ -330,19 +330,32 @@ static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
  * +0x6c status; a 512-byte page cache at +0x400 (PERIPH + 0x600) and a spare
  * window at +0x20. Commands: 0x01000000 copies a 512-byte page from the flash
  * image at the byte address into the cache; 0x07000000 presents the chip id at
- * +0x60; 0x02000000 reads the spare. The flash image is the raw NAND dump from
- * $BCM_NAND (data-only, byte address = file offset); without it pages read back
- * erased.
+ * +0x60; 0x02000000 reads the spare. +0x48 holds the part's geometry, which
+ * the boot code reads before anything else. The flash image is the raw NAND
+ * dump from $BCM_NAND (data-only, byte address = file offset); without it
+ * pages read back erased.
  */
 #define BCM_NAND_REGS   0x200
 #define BCM_NAND_SPARE  0x20            /* PERIPH + 0x220, 0x02 spare read */
 #define BCM_NAND_SPARE_SZ 0x20
+#define BCM_NAND_CONFIG 0x48            /* geometry */
 #define BCM_NAND_CACHE  0x400           /* PERIPH + 0x600 */
 #define BCM_NAND_OP_READ 0x01000000
+
+/*
+ * Config as the boot ROM leaves it for the S34ML02G100: block size 128 KiB
+ * (field 30:28 = 1), device size 256 MiB (27:24 = 6), page size 2 KiB
+ * (21:20 = 1). The nandloader reads the register, replaces the device-size
+ * field from the chip id and keeps the rest, so the geometry it reads the
+ * JFFS2 with is this one: with the field left at 0 it takes 16 KiB blocks,
+ * scans one chunk in eight and never finds all of cferam's nodes.
+ */
+#define BCM_NAND_CONFIG_VAL 0x16100000
 
 typedef struct {
     MemoryRegion mr;
     uint32_t addr;
+    uint32_t config;
     const uint8_t *flash;
     uint64_t flash_sz;
     uint8_t cache[512];
@@ -363,6 +376,9 @@ static uint64_t bcm_nand_read(void *opaque, hwaddr off, unsigned size)
          * uninitialised-board setup. */
         return 0x01da9095u;
     }
+    if (off == BCM_NAND_CONFIG) {
+        return s->config;
+    }
     if (off >= BCM_NAND_SPARE && off < BCM_NAND_SPARE + BCM_NAND_SPARE_SZ) {
         /* Spare (OOB) read by the 0x02 command. The dump is data-only with no
          * OOB, so synthesise erased spare: every bad-block marker 0xff marks
@@ -382,6 +398,9 @@ static void bcm_nand_write(void *opaque, hwaddr off, uint64_t val, unsigned size
     switch (off) {
     case 0x0c:
         s->addr = val;
+        break;
+    case BCM_NAND_CONFIG:
+        s->config = val;
         break;
     case 0x04:
         if (val == 0x07000000u) {
@@ -415,6 +434,8 @@ static void bcm_nand_init(MemoryRegion *sysmem)
 {
     BcmNand *s = g_new0(BcmNand, 1);
     const char *path = getenv("BCM_NAND");
+
+    s->config = BCM_NAND_CONFIG_VAL;
 
     if (path) {
         gchar *data = NULL;
