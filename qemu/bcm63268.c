@@ -48,6 +48,7 @@
 #define BCM_MEMC            0x10003000
 #define BCM_PCIE_REGS       0x106e0000
 #define BCM_NAND_WINDOW     0x18000000
+#define BCM_NAND_WINDOW_SZ  (32 * MiB)   /* up to the boot registers */
 #define BCM_CBR             0x1f400000
 
 #define BMIPS4350_PRID      0x0002a080
@@ -430,6 +431,26 @@ static const MemoryRegionOps bcm_nand_ops = {
     .valid.max_access_size = 4,
 };
 
+/*
+ * The flash also answers reads straight out of the window at 0x18000000,
+ * without the controller: CFE reads the JFFS2 there (0xb8020000) to find the
+ * kernel, and the kernel's kerSysEarlyFlashInit() the NVRAM at 0x580. Back the
+ * window with the image, erased past its end; a -device loader image still
+ * writes over it, which is how the machine is given an NVRAM block with no
+ * $BCM_NAND.
+ */
+static void bcm_nand_window(MemoryRegion *sysmem, BcmNand *s)
+{
+    uint8_t *win = bcm_regs(sysmem, "bcm63268.nand-window", BCM_NAND_WINDOW,
+                            BCM_NAND_WINDOW_SZ, 0);
+    uint64_t n = MIN(s->flash_sz, BCM_NAND_WINDOW_SZ);
+
+    memset(win, 0xff, BCM_NAND_WINDOW_SZ);
+    if (s->flash) {
+        memcpy(win, s->flash, n);
+    }
+}
+
 static void bcm_nand_init(MemoryRegion *sysmem)
 {
     BcmNand *s = g_new0(BcmNand, 1);
@@ -451,6 +472,7 @@ static void bcm_nand_init(MemoryRegion *sysmem)
                           0x800);
     memory_region_add_subregion_overlap(sysmem, BCM_PERIPH_BASE + BCM_NAND_REGS,
                                          &s->mr, 2);
+    bcm_nand_window(sysmem, s);
 }
 
 static void bcm63268_periph(void *page)
@@ -574,7 +596,6 @@ static void bcm63268_init(MachineState *machine)
            "bcm63268.iudma", BCM_IUDMA_BASE, 0x1000);
     bcm_io(sysmem, &bcm_ring_osc_ops, g_new0(uint32_t, 2),
            "bcm63268.ring-osc", BCM_RING_OSC, 8);
-    bcm_regs(sysmem, "bcm63268.nand-window", BCM_NAND_WINDOW, 1 * MiB, 0);
     bcm_regs(sysmem, "bcm63268.cbr", BCM_CBR, 64 * KiB, 0);
     bcm_regs(sysmem, "bcm63268.cbr-tp", BCM_CBR + 0x10000, 64 * KiB, 0);
 
