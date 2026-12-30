@@ -289,6 +289,7 @@ typedef struct BcmBoot {
     MIPSCPU *cpu;
     uint32_t entry;
     uint32_t argv;
+    bool probe;
 } BcmBoot;
 
 static void bcm63268_cpu_reset(void *opaque)
@@ -308,8 +309,18 @@ static void bcm63268_cpu_reset(void *opaque)
      * are one memory at physical 0, so point useg's segment (SegCtl2 CFG5) at
      * the separate sizing aperture at 0x40000000 instead, leaving the loader's
      * code at physical 0 intact. AM stays UK (unmapped, kernel), PA field = 2.
+     *
+     * Only the loader needs this, and only until it has sized DRAM: an
+     * unmapped kernel-only useg is no user space at all, and every program the
+     * kernel later runs would take an address error at its first instruction.
+     * So it goes in only for a boot that starts at physical 0, which is where
+     * the loader is linked and no kernel is, and the NAND controller takes it
+     * back out at the loader's first page read, past the sizing.
      */
-    env->CP0_SegCtl2 = (env->CP0_SegCtl2 & ~0xffff0000ULL) | (0x0400ULL << 16);
+    if (boot->probe) {
+        env->CP0_SegCtl2 = (env->CP0_SegCtl2 & ~0xffff0000ULL) |
+                           (0x0400ULL << 16);
+    }
     env->active_tc.PC = (int32_t)boot->entry;
     env->active_tc.gpr[4] = 2;
     env->active_tc.gpr[5] = (int32_t)(0x80000000 | boot->argv);
@@ -379,6 +390,8 @@ static const uint8_t bcm_nand_cleanmarker[16] = {
 
 typedef struct {
     MemoryRegion mr;
+    MIPSCPU *cpu;
+    bool sized;
     uint32_t addr;
     uint32_t acc;
     uint32_t config;
@@ -449,6 +462,16 @@ static void bcm_nand_write(void *opaque, hwaddr off, uint64_t val, unsigned size
             break;                      /* spare read: served from the 0x20 window */
         }
         if (val == BCM_NAND_OP_READ) {
+            if (!s->sized) {
+                /* The loader has sized DRAM; give useg back to user space
+                 * (the reset code's aperture). */
+                CPUMIPSState *env = &s->cpu->env;
+
+                env->CP0_SegCtl2 = (env->CP0_SegCtl2 & ~0xffff0000ULL) |
+                    ((uint64_t)(CP0SC_AM_MUSK << CP0SC_AM) << 16);
+                tlb_flush(CPU(s->cpu));
+                s->sized = true;
+            }
             if (s->flash && s->addr + sizeof(s->cache) <= s->flash_sz) {
                 memcpy(s->cache, s->flash + s->addr, sizeof(s->cache));
             } else {
@@ -489,11 +512,12 @@ static void bcm_nand_window(MemoryRegion *sysmem, BcmNand *s)
     }
 }
 
-static void bcm_nand_init(MemoryRegion *sysmem)
+static void bcm_nand_init(MemoryRegion *sysmem, MIPSCPU *cpu)
 {
     BcmNand *s = g_new0(BcmNand, 1);
     const char *path = getenv("BCM_NAND");
 
+    s->cpu = cpu;
     s->acc = BCM_NAND_ACC_VAL;
     s->config = BCM_NAND_CONFIG_VAL;
 
@@ -628,7 +652,7 @@ static void bcm63268_init(MachineState *machine)
                                 0x06000000);
     bcm63268_periph(bcm_regs(sysmem, "bcm63268.regs", BCM_PERIPH_BASE,
                              64 * KiB, 0));
-    bcm_nand_init(sysmem);
+    bcm_nand_init(sysmem, cpu);
     bcm_io(sysmem, &bcm_nand_intr_ops, NULL, "bcm63268.nand-intr",
            BCM_PERIPH_BASE + BCM_NAND_INTR, 4);
     bcm_io(sysmem, &bcm_iudma_ops, g_new0(BcmIudma, 1),
@@ -666,6 +690,7 @@ static void bcm63268_init(MachineState *machine)
     boot = g_new0(BcmBoot, 1);
     boot->cpu = cpu;
     boot->entry = bcm63268_load(machine, &boot->argv);
+    boot->probe = cpu_mips_kseg0_to_phys(NULL, boot->entry) == 0;
     qemu_register_reset(bcm63268_cpu_reset, boot);
 }
 
