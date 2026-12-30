@@ -10,13 +10,13 @@
 # default 900) ends the run.
 set -eu
 QEMU=${QEMU:-qemu-system-mips}
-VMLINUX=$1 NAND=$2
+VMLINUX=$1 NAND=$2 MAINFS=${3:-}
 APPEND="console=ttyS0,115200 maxcpus=1"
 set -- -M bcm63268 -m 128M -nographic -icount shift=1,sleep=off \
     -kernel "$VMLINUX" \
     -device "loader,file=$NAND,addr=0x18000000,force-raw=on"
-if [ "${3:-}" ]; then
+if [ "$MAINFS" ]; then
     APPEND="$APPEND root=/dev/ram0 rootfstype=cramfs rw init=/bin/init"
-    set -- "$@" -initrd "$3"
+    set -- "$@" -initrd "$MAINFS"
 fi
 exec timeout "${TIMEOUT:-900}" "$QEMU" "$@" -append "$APPEND"
