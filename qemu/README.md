@@ -48,7 +48,11 @@ its three PCIe hosts, on which DD-WRT's kernel and `wl` drive a board behind
 PCIe 0 (`bus=pcie0`): `northstar.md` and `northstar/`; so do the RT-AC56U's
 own kernel and `wl`: `asuswrt.md` and `asuswrt/`. `bcm63268` is the
 Netgear D6220's SoC with its PCIe host, on which the D6220's own kernel and
-`wl` drive a board behind it (`bus=pcie0`): `d6220.md` and `d6220/`.
+`wl` drive a board behind it (`bus=pcie0`): `d6220.md` and `d6220/`. With a
+NAND dump as its flash (`$BCM_NAND`, read through the controller and in the
+window at 0x18000000) the same machine runs an ADB/Fastweb gateway's own
+firmware from its first block on: the nandloader, CFE and the kernel CFE
+boots out of the flash's JFFS2, `adbvox.md` and `adbvox/`.
 `bcm6328` is the Technicolor TG582n's SoC with its HS SPI flash and the
 same PCIe host at the BCM6328's addresses (`window-base`, `bar0-swap`), on
 which the gateway's own firmware boots from the flash and its `nmon.ko`'s

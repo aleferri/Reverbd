@@ -38,9 +38,60 @@ Linux 2.6.21.5 #1 SMP, its OpenRG userspace a built-in initramfs skeleton
 whose `/bin`, `/lib` and `/etc` are symlinks into `/mnt/mainfs`, the cramfs
 root.
 
+## From the real CFE
+
+The dump alone boots the gateway the way it boots itself, with nothing
+taken out of it first. The chip's ROM copies the NAND's first block to RAM
+and runs it; the machine does that with `load_elf()`, and serves the dump
+as the flash, both through the NAND controller and in the window at
+0x18000000:
+
+    adbvox/bootline.py DUMP nand-boot.bin d=1 s=0
+    QEMU=.../qemu-system-mips adbvox/cfe.sh nand-boot.bin RUN
+
+`cfe.sh` cuts the first block out of the dump, wraps it at 0x80000000
+(`mkelf.py`) and runs it with `$BCM_NAND` set to the dump. The gateway's
+own boot line is `d=0 s=1`: a boot delay of 0 is the CFE prompt that waits
+forever, and silent serial keeps CFE and the kernel off the console, so
+`bootline.py` turns both around for a run that boots and prints.
+
+What runs is then the firmware, in its own order:
+
+- the first-stage nandloader in block 0: cache and DRAM init, its sizing
+  and relocation, and the cferam file read out of the JFFS2 that starts at
+  block 1. Its marks are on the console, `JELO` to `NAN5`.
+- cferam, `CFE version 1.0.38-114.185 for BCM963268`: the board's NVRAM and
+  switch, the boot line, the countdown. `vmlinux.lz` comes out of the same
+  JFFS2, LZMA-decompressed to 0x80010000 and started at 0x801f3000.
+- that image is not the gateway's kernel but Jungo's `RGLoader
+  5.4.8.1.160.12.39`, a Linux of its own with a 1.2 MiB cramfs built in at
+  0x20a000. It finds the system in the UBI volume (`MainFS in 'OpenRG' mtd
+  device`), uncompresses the kernel from it and boots that.
+- `Linux version 2.6.21.5 #1 SMP`, the kernel `extract.py` pulls out of the
+  UBI volume, on its console: `963168VX prom init`, the CPU revision, the
+  memory map, its command line, the caches and the TLB handlers.
+
+It stops there, in `__cpu_up()`, waiting for TP1 to answer in
+`cpu_callin_map`: the machine has one CPU, and nothing on this path passes
+the `maxcpus=1` that `run.sh` gives the same kernel. ESC at RGLoader's
+`Press ESC to enter BOOT MENU mode` reaches an `OpenRG boot>` shell
+(`help`) which boots, reads and writes the flash and the configuration,
+and is where a command line would have to come from.
+
+For this boot the machine holds the NAND controller's geometry and ECC
+registers (the part's 128 KiB blocks and 2 KiB pages, Hamming ECC) and
+synthesises the spare the data-only dump has not got, the JFFS2 cleanmarker
+CFE reads back after every block included (`bcm63268.c`).
+
 ## Open
 
 - The machine is the D6220's: the 2.6.21 kernel's clock/PLL waits are not
   confirmed against its BPCM model.
 - OpenRG's init brings up hardware (switch, FAP, NAND) the machine does not
   model; `init=/bin/sh` reaches a shell past it.
+- From the real CFE the boot ends in `__cpu_up()`: TP1 is not modelled and
+  the command line that would say `maxcpus=1` is RGLoader's, not CFE's.
+- The NAND controller is read-only: a page read into the cache, the chip
+  id, the spare and the two configuration registers. Erase and program are
+  not modelled, so the kernel's driver can read the flash but UBI has
+  nothing to write to.
