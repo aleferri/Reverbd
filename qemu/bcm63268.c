@@ -23,6 +23,7 @@
 #include "qemu/error-report.h"
 #include "qemu/units.h"
 #include "qemu/bswap.h"
+#include "qemu/memalign.h"
 #include "hw/boards.h"
 #include "hw/char/bcm63xx_uart.h"
 #include "hw/clock.h"
@@ -362,6 +363,8 @@ static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
 #define BCM_NAND_CONFIG 0x48            /* geometry */
 #define BCM_NAND_CACHE  0x400           /* PERIPH + 0x600 */
 #define BCM_NAND_OP_READ 0x01000000
+#define BCM_NAND_OP_PROGRAM 0x04000000
+#define BCM_NAND_OP_ERASE 0x08000000
 #define BCM_NAND_BLOCK  (128 * KiB)     /* the part's erase block */
 
 /*
@@ -403,7 +406,7 @@ typedef struct {
     uint32_t addr;
     uint32_t acc;
     uint32_t config;
-    const uint8_t *flash;
+    uint8_t *flash;
     uint64_t flash_sz;
     uint8_t cache[512];
 } BcmNand;
@@ -452,6 +455,10 @@ static void bcm_nand_write(void *opaque, hwaddr off, uint64_t val, unsigned size
 {
     BcmNand *s = opaque;
 
+    if (off >= BCM_NAND_CACHE && off + 4 <= BCM_NAND_CACHE + sizeof(s->cache)) {
+        stl_be_p(s->cache + (off - BCM_NAND_CACHE), val);
+        return;
+    }
     switch (off) {
     case 0x0c:
         s->addr = val;
@@ -480,10 +487,26 @@ static void bcm_nand_write(void *opaque, hwaddr off, uint64_t val, unsigned size
                 tlb_flush(CPU(s->cpu));
                 s->sized = true;
             }
-            if (s->flash && s->addr + sizeof(s->cache) <= s->flash_sz) {
+            if (s->addr + sizeof(s->cache) <= s->flash_sz) {
                 memcpy(s->cache, s->flash + s->addr, sizeof(s->cache));
             } else {
                 memset(s->cache, 0xff, sizeof(s->cache));
+            }
+        }
+        if (val == BCM_NAND_OP_PROGRAM &&
+            s->addr + sizeof(s->cache) <= s->flash_sz) {
+            /* programming only clears bits, as the part does */
+            unsigned i;
+
+            for (i = 0; i < sizeof(s->cache); i++) {
+                s->flash[s->addr + i] &= s->cache[i];
+            }
+        }
+        if (val == BCM_NAND_OP_ERASE) {
+            uint64_t blk = s->addr & ~(uint64_t)(BCM_NAND_BLOCK - 1);
+
+            if (blk + BCM_NAND_BLOCK <= s->flash_sz) {
+                memset(s->flash + blk, 0xff, BCM_NAND_BLOCK);
             }
         }
         break;
@@ -503,41 +526,47 @@ static const MemoryRegionOps bcm_nand_ops = {
 /*
  * The flash also answers reads straight out of the window at 0x18000000,
  * without the controller: CFE reads the JFFS2 there (0xb8020000) to find the
- * kernel, and the kernel's kerSysEarlyFlashInit() the NVRAM at 0x580. Back the
- * window with the image, erased past its end; a -device loader image still
- * writes over it, which is how the machine is given an NVRAM block with no
+ * kernel, and the kernel's kerSysEarlyFlashInit() the NVRAM at 0x580. The
+ * window is the head of the same image the controller reads and programs, so
+ * what the gateway writes is there too; a -device loader image still writes
+ * over it, which is how the machine is given an NVRAM block with no
  * $BCM_NAND.
  */
 static void bcm_nand_window(MemoryRegion *sysmem, BcmNand *s)
 {
-    uint8_t *win = bcm_regs(sysmem, "bcm63268.nand-window", BCM_NAND_WINDOW,
-                            BCM_NAND_WINDOW_SZ, 0);
-    uint64_t n = MIN(s->flash_sz, BCM_NAND_WINDOW_SZ);
+    MemoryRegion *mr = g_new(MemoryRegion, 1);
 
-    memset(win, 0xff, BCM_NAND_WINDOW_SZ);
-    if (s->flash) {
-        memcpy(win, s->flash, n);
-    }
+    memory_region_init_ram_ptr(mr, NULL, "bcm63268.nand-window",
+                               BCM_NAND_WINDOW_SZ, s->flash);
+    memory_region_add_subregion(sysmem, BCM_NAND_WINDOW, mr);
 }
 
 static void bcm_nand_init(MemoryRegion *sysmem, MIPSCPU *cpu)
 {
     BcmNand *s = g_new0(BcmNand, 1);
     const char *path = getenv("BCM_NAND");
+    gchar *data = NULL;
+    gsize len = 0;
+    uint64_t size;
 
     s->cpu = cpu;
     s->acc = BCM_NAND_ACC_VAL;
     s->config = BCM_NAND_CONFIG_VAL;
 
-    if (path) {
-        gchar *data = NULL;
-        gsize len = 0;
-        if (g_file_get_contents(path, &data, &len, NULL)) {
-            s->flash = (const uint8_t *)data;
-            s->flash_sz = len;
-        } else {
-            warn_report("bcm63268: cannot read NAND image %s", path);
-        }
+    /*
+     * The image is read once and kept here: what the gateway programs and
+     * erases stays in this copy, the file it came from is not written.
+     */
+    if (path && !g_file_get_contents(path, &data, &len, NULL)) {
+        warn_report("bcm63268: cannot read NAND image %s", path);
+    }
+    s->flash_sz = len;
+    size = MAX(len, BCM_NAND_WINDOW_SZ);
+    s->flash = qemu_memalign(qemu_real_host_page_size(), size);
+    memset(s->flash, 0xff, size);
+    if (data) {
+        memcpy(s->flash, data, len);
+        g_free(data);
     }
     memory_region_init_io(&s->mr, NULL, &bcm_nand_ops, s, "bcm63268.nand",
                           0x800);
