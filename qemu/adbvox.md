@@ -54,11 +54,14 @@ buffer descriptors out of the PSM and both channels come up. The switch,
 `wl`, the ATM and DSL drivers, the voice stack and IPsec load after it,
 the UBIFS volumes mount and the network interfaces are configured.
 
-It ends in OpenRG's own process, which takes a null pointer in
-`libusb-1.0.so`: the machine has no USB host, so the controllers the BSP
-expects at `0000:00:09.0` and `0000:00:0a.0` time out, and the voice
-module's `insmod` has already oopsed waking a thread its DSP never
-started. Init dies and the kernel reboots.
+Userspace then stays up: the bridges and VLAN interfaces, the switch API,
+the ATM/PTM driver, and the operator's own VSAF framework, which loads its
+units one after another, `apps_mng`, `access_ctrl`, `wifi_qoe_mng`,
+`tr_plugin`, `message_bus` and the MQTT broker it starts as `mosquitto`.
+It runs until VSAF's watchdog kills SAF, the voice stack having answered
+no keepalive: the voice module's `insmod` oopses the kernel on the way up,
+waking a thread its DSP never started, and `wl` finds no card unless one
+is given on `bus=pcie0`.
 
 ## The forwarding processors
 
@@ -134,11 +137,12 @@ CFE reads back after every block included (`bcm63268.c`).
 
 - The machine is the D6220's: the 2.6.21 kernel's clock/PLL waits are not
   confirmed against its BPCM model.
-- There is no USB host, and OpenRG's process dies on it.
 - The FAP's own DMA engine and its DMA status register are not modelled,
   so the firmware's result-FIFO waits fall through on nothing. The queues
   carry tokens, which is as far as the Ethernet path has been taken.
-- The voice DSP is not modelled; its module oopses the kernel.
+- The voice DSP is not modelled; its module oopses the kernel and the
+  voice stack never answers, which is what VSAF's watchdog ends on.
+- Interface teardown can hang on a netdevice whose count never falls.
 - From the real CFE the boot ends in `__cpu_up()`: TP1 is not modelled
   and the command line that would say `maxcpus=1` is RGLoader's, not CFE's,
   so the chain cannot be told to skip it from outside.
