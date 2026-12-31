@@ -1,0 +1,99 @@
+--- a/target/mips/cpu.h
++++ b/target/mips/cpu.h
+@@ -1215,6 +1215,17 @@
+ 
+     Clock *clock;
+     Clock *count_div; /* Divider for CP0_Count clock */
++
++    /*
++     * A data scratchpad (DSPRAM) on the core's data side, as the 4KE has
++     * one: the board tells its size and where the bus holds its memory,
++     * software maps it with ErrCtl.SPR and the TagLo tag. Loads and stores
++     * reach it, an instruction fetch at the same address goes on to the bus.
++     */
++    uint32_t spram_size;
++    uint64_t spram_mem;
++    uint64_t spram_base;
++    bool spram_on;
+ };
+ 
+ /**
+--- a/target/mips/cpu.c
++++ b/target/mips/cpu.c
+@@ -195,6 +195,9 @@
+         mcc->parent_phases.hold(obj);
+     }
+ 
++    cpu->spram_base = 0;
++    cpu->spram_on = false;
++
+     memset(env, 0, offsetof(CPUMIPSState, end_reset_fields));
+ 
+     /* Reset registers to their default values */
+--- a/target/mips/tcg/sysemu/cp0_helper.c
++++ b/target/mips/tcg/sysemu/cp0_helper.c
+@@ -1471,6 +1471,14 @@
+ 
+ void helper_mtc0_taglo(CPUMIPSState *env, target_ulong arg1)
+ {
++    MIPSCPU *cpu = env_archcpu(env);
++
++    if (cpu->spram_size && (env->CP0_ErrCtl & (1 << 28))) {
++        /* ErrCtl.SPR: the tag is the scratchpad's, base and enable bit */
++        cpu->spram_base = arg1 & ~(uint64_t)0xfff;
++        cpu->spram_on = arg1 & 0x80;
++        tlb_flush(env_cpu(env));
++    }
+     if (env->hflags & MIPS_HFLAG_ITC_CACHE) {
+         /*
+          * If CACHE instruction is configured for ITC tags then make all
+--- a/target/mips/tcg/sysemu/tlb_helper.c
++++ b/target/mips/tcg/sysemu/tlb_helper.c
+@@ -906,6 +906,23 @@
+ }
+ #endif
+ 
++static void mips_tlb_set_page(CPUState *cs, vaddr address, hwaddr physical,
++                              int prot, int mmu_idx, MMUAccessType access_type)
++{
++    MIPSCPU *cpu = MIPS_CPU(cs);
++
++    if (cpu->spram_on && physical - cpu->spram_base < cpu->spram_size) {
++        if (access_type == MMU_INST_FETCH) {
++            prot &= ~(PAGE_READ | PAGE_WRITE);
++        } else {
++            physical += cpu->spram_mem - cpu->spram_base;
++            prot &= ~PAGE_EXEC;
++        }
++    }
++    tlb_set_page(cs, address & TARGET_PAGE_MASK, physical & TARGET_PAGE_MASK,
++                 prot, mmu_idx, TARGET_PAGE_SIZE);
++}
++
+ bool mips_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
+                        MMUAccessType access_type, int mmu_idx,
+                        bool probe, uintptr_t retaddr)
+@@ -933,9 +950,8 @@
+         break;
+     }
+     if (ret == TLBRET_MATCH) {
+-        tlb_set_page(cs, address & TARGET_PAGE_MASK,
+-                     physical & TARGET_PAGE_MASK, prot,
+-                     mmu_idx, TARGET_PAGE_SIZE);
++        mips_tlb_set_page(cs, address, physical, prot, mmu_idx,
++                          access_type);
+         return true;
+     }
+ #if !defined(TARGET_MIPS64)
+@@ -953,9 +969,8 @@
+             ret = get_physical_address(env, &physical, &prot, address,
+                                        access_type, mmu_idx);
+             if (ret == TLBRET_MATCH) {
+-                tlb_set_page(cs, address & TARGET_PAGE_MASK,
+-                             physical & TARGET_PAGE_MASK, prot,
+-                             mmu_idx, TARGET_PAGE_SIZE);
++                mips_tlb_set_page(cs, address, physical, prot, mmu_idx,
++                                  access_type);
+                 return true;
+             }
+         }
