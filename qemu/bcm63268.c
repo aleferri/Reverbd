@@ -612,6 +612,451 @@ static uint32_t bcm63268_load(MachineState *machine, uint32_t *argv)
     return entry;
 }
 
+
+/*
+ * The two forwarding processors. Each is a MIPS 4KE of its own, with its
+ * memories and a queue manager (DQM) it shares with the host, in a block the
+ * host sees twice, at 0x10800000 over UBUS and at 0x10c00000 over the SMI
+ * bus, and the core at 0xe0000000 in its own space:
+ *
+ *   +0x1000   control registers: mailboxes, interrupts, the two DDR
+ *             translators, the core's reset
+ *   +0x2000   the DQM's MIB counters
+ *   +0x4000   QSM, 64 KiB
+ *   +0x20000  PSM, 24 KiB; the core also reaches it at physical 0x2000
+ *
+ * Under the PSM, at physical 0, the core keeps its data scratchpad, where
+ * its stack and its variables are; an instruction fetch there is not the
+ * scratchpad's but the bus's, so the exception vectors the core takes at
+ * 0x80000180 come from the firmware image, which the first translator shows
+ * at 0 as well as at the boot address.
+ *
+ * The driver holds the core in reset, points the translators at the firmware
+ * it has put in DDR, writes the mailbox and releases the core through
+ * PERF + 0x2c. The firmware's first instruction writes 0x00c0ffee to the
+ * mailbox; what the host then waits on is a DQM queue the firmware sets up.
+ */
+#define BCM_FAP_NUM         2
+#define BCM_FAP_UBUS        0x10800000
+#define BCM_FAP_SMI         0x10c00000
+#define BCM_FAP_STEP        0x200000
+#define BCM_FAP_4KE_BLOCK   0xe0000000
+#define BCM_FAP_BLOCK_SZ    0x26000
+#define BCM_FAP_REGS        0x1000
+#define BCM_FAP_REGS_SZ     0x3000
+#define BCM_FAP_QSM         0x4000
+#define BCM_FAP_QSM_SZ      (64 * KiB)
+#define BCM_FAP_PSM         0x20000
+#define BCM_FAP_PSM_SZ      (24 * KiB)
+#define BCM_FAP_4KE_PSM     0x2000      /* the PSM port wired to the core */
+#define BCM_FAP_DSPRAM_SZ   (8 * KiB)   /* the core's data scratchpad */
+#define BCM_FAP_4KE_DSPRAM  0xe0100000  /* where the core alone reaches it */
+#define BCM_FAP_CONFIG_DSP  (1 << 23)   /* Config: a data scratchpad is there */
+#define BCM_FAP_PRID        0x0001916c  /* 4KEp R2 */
+#define BCM_FAP_CPU         MIPS_CPU_TYPE_NAME("4KEm")
+#define BCM_FAP_HZ          200000000
+#define BCM_FAP_RESET       0x2c        /* in PERF: bit 24 + n frees a core */
+#define BCM_FAP_RESET_BIT   24
+
+/* control registers, from the block's +0x1000 */
+#define FAP_IRQ_4KE_MASK    0x00
+#define FAP_IRQ_4KE_STS     0x04
+#define FAP_IRQ_MIPS_MASK   0x08
+#define FAP_IRQ_MIPS_STS    0x0c
+#define FAP_GP_MASK         0x10
+#define FAP_GP_STS          0x14
+#define FAP_MBOX_IN         0x28        /* the 4KE writes, the host reads */
+#define FAP_MBOX_OUT        0x2c        /* the host writes, the 4KE reads */
+#define FAP_XLAT            0x6c        /* 2 x { mask, 4KE base, host base } */
+#define FAP_XLAT_SZ         24
+#define FAP_SOFT_RESETS     0x8c
+#define FAP_DQM             0x800
+#define FAP_DQM_NE_4KE_MSK  (FAP_DQM + 0x10)
+#define FAP_DQM_NE_MIPS_MSK (FAP_DQM + 0x14)
+#define FAP_DQM_NE_IRQ_STS  (FAP_DQM + 0x18)
+#define FAP_DQM_NE_STS      (FAP_DQM + 0x20)
+#define FAP_DQM_QCTRL       0xa00       /* 32 x { size, cfgA, cfgB, sts } */
+#define FAP_DQM_QDATA       0xc00       /* 32 x 4 words */
+
+#define FAP_GP_MBOX_IN      (1 << 2)    /* in gp_status: the 4KE wrote */
+#define FAP_GP_MBOX_OUT     (1 << 3)    /* in gp_status: the host wrote */
+#define FAP_IRQ_DQM         (1 << 3)
+#define FAP_IRQ_MBOX_IN     (1 << 4)
+#define FAP_IRQ_MBOX_OUT    (1 << 5)
+
+#define FAP_DQM_QUEUES      32
+#define FAP_DQM_DEPTH       512
+
+typedef struct {
+    uint32_t tok[FAP_DQM_DEPTH][4];
+    uint32_t in[4], out[4];
+    uint32_t head, tail, count;
+} BcmDqmQueue;
+
+typedef struct {
+    MIPSCPU *cpu;
+    int idx;
+    MemoryRegion space;             /* what the core sees */
+    MemoryRegion sys;               /* the host's map, under everything */
+    MemoryRegion block, regs, qsm, psm, dspram;
+    MemoryRegion host[2], blk_4ke, psm_4ke;
+    MemoryRegion xlat[2];
+    bool xlat_on[2];
+    bool running;
+    uint32_t reg[BCM_FAP_REGS_SZ / 4];
+    BcmDqmQueue q[FAP_DQM_QUEUES];
+} BcmFap;
+
+static BcmFap *bcm_faps[BCM_FAP_NUM];
+
+static unsigned bcm_fap_dqm_words(BcmFap *f, int q)
+{
+    /* token size, the queue's size register bits 1:0, in words */
+    return (f->reg[(FAP_DQM_QCTRL + q * 16) / 4] & 3) + 1;
+}
+
+static unsigned bcm_fap_dqm_depth(BcmFap *f, int q)
+{
+    /* number of tokens, the queue's cfgB bits 29:16; 0 until it is set up */
+    uint32_t cfgb = f->reg[(FAP_DQM_QCTRL + q * 16 + 8) / 4];
+
+    return MIN((cfgb >> 16) & 0x3fff, FAP_DQM_DEPTH);
+}
+
+/* the queues that hold a token */
+static uint32_t bcm_fap_dqm_not_empty(BcmFap *f)
+{
+    uint32_t sts = 0;
+    int q;
+
+    for (q = 0; q < FAP_DQM_QUEUES; q++) {
+        if (f->q[q].count) {
+            sts |= 1u << q;
+        }
+    }
+    return sts;
+}
+
+static void bcm_fap_irq(BcmFap *f)
+{
+    uint32_t gp = f->reg[FAP_GP_STS / 4];
+    uint32_t ne = f->reg[FAP_DQM_NE_IRQ_STS / 4];
+    uint32_t to_4ke = 0, to_host = 0;
+
+    if (gp & FAP_GP_MBOX_OUT) {
+        to_4ke |= FAP_IRQ_MBOX_OUT;
+    }
+    if (gp & FAP_GP_MBOX_IN) {
+        to_host |= FAP_IRQ_MBOX_IN;
+    }
+    if (ne & f->reg[FAP_DQM_NE_4KE_MSK / 4]) {
+        to_4ke |= FAP_IRQ_DQM;
+    }
+    if (ne & f->reg[FAP_DQM_NE_MIPS_MSK / 4]) {
+        to_host |= FAP_IRQ_DQM;
+    }
+    f->reg[FAP_IRQ_4KE_STS / 4] = to_4ke;
+    f->reg[FAP_IRQ_MIPS_STS / 4] = to_host;
+
+    if (f->cpu) {
+        qemu_set_irq(f->cpu->env.irq[2],
+                     !!(to_4ke & f->reg[FAP_IRQ_4KE_MASK / 4]));
+    }
+}
+
+static void bcm_fap_dqm_push(BcmFap *f, int q, unsigned word, uint32_t val)
+{
+    BcmDqmQueue *dq = &f->q[q];
+    unsigned words = bcm_fap_dqm_words(f, q);
+
+    dq->in[word] = val;
+    if (word + 1 < words) {
+        return;
+    }
+    if (dq->count >= bcm_fap_dqm_depth(f, q)) {
+        return;                     /* no space: the token is dropped */
+    }
+    memcpy(dq->tok[dq->tail], dq->in, sizeof(dq->in));
+    dq->tail = (dq->tail + 1) % FAP_DQM_DEPTH;
+    dq->count++;
+    f->reg[FAP_DQM_NE_IRQ_STS / 4] |= 1u << q;
+    bcm_fap_irq(f);
+}
+
+static uint32_t bcm_fap_dqm_pop(BcmFap *f, int q, unsigned word)
+{
+    BcmDqmQueue *dq = &f->q[q];
+    unsigned words = bcm_fap_dqm_words(f, q);
+    uint32_t val;
+
+    if (word == 0) {
+        if (!dq->count) {
+            memset(dq->out, 0, sizeof(dq->out));
+        } else {
+            memcpy(dq->out, dq->tok[dq->head], sizeof(dq->out));
+        }
+    }
+    val = dq->out[word];
+    if (word + 1 >= words && dq->count) {
+        dq->head = (dq->head + 1) % FAP_DQM_DEPTH;
+        dq->count--;
+    }
+    return val;
+}
+
+static void bcm_fap_xlat(BcmFap *f, int w)
+{
+    uint32_t *r = &f->reg[(FAP_XLAT + w * 12) / 4];
+    uint32_t mask = r[0] & 0x1fffffff;      /* bits 31 and 29 are ignored */
+    uint32_t from = r[1] & mask;
+    uint32_t to = r[2] & mask;
+    uint64_t size = (uint64_t)(~mask & 0x1fffffff) + 1;
+
+    memory_region_transaction_begin();
+    if (f->xlat_on[w]) {
+        memory_region_del_subregion(&f->space, &f->xlat[w]);
+        f->xlat_on[w] = false;
+    }
+    if (mask) {
+        memory_region_set_size(&f->xlat[w], size);
+        memory_region_set_alias_offset(&f->xlat[w], to);
+        memory_region_add_subregion_overlap(&f->space, from, &f->xlat[w], 1);
+        f->xlat_on[w] = true;
+    }
+    memory_region_transaction_commit();
+}
+
+static uint64_t bcm_fap_read(void *opaque, hwaddr off, unsigned size)
+{
+    BcmFap *f = opaque;
+
+    if (off >= FAP_DQM_QDATA && off < FAP_DQM_QDATA + FAP_DQM_QUEUES * 16) {
+        hwaddr o = off - FAP_DQM_QDATA;
+        return bcm_fap_dqm_pop(f, o / 16, (o % 16) / 4);
+    }
+    if (off == FAP_DQM_NE_STS) {
+        return bcm_fap_dqm_not_empty(f);
+    }
+    if (off >= FAP_DQM_QCTRL && off < FAP_DQM_QCTRL + FAP_DQM_QUEUES * 16 &&
+        (off & 0xc) == 0xc) {
+        /* sts: the token space left in the queue */
+        int q = (off - FAP_DQM_QCTRL) / 16;
+
+        return bcm_fap_dqm_depth(f, q) - MIN(f->q[q].count,
+                                             bcm_fap_dqm_depth(f, q));
+    }
+    return f->reg[off >> 2];
+}
+
+static void bcm_fap_write(void *opaque, hwaddr off, uint64_t val, unsigned size)
+{
+    BcmFap *f = opaque;
+
+    if (off >= FAP_DQM_QDATA && off < FAP_DQM_QDATA + FAP_DQM_QUEUES * 16) {
+        hwaddr o = off - FAP_DQM_QDATA;
+
+        bcm_fap_dqm_push(f, o / 16, (o % 16) / 4, val);
+        return;
+    }
+    if (off >= FAP_XLAT && off < FAP_XLAT + FAP_XLAT_SZ) {
+        f->reg[off >> 2] = val;
+        bcm_fap_xlat(f, (off - FAP_XLAT) / 12);
+        return;
+    }
+    switch (off) {
+    case FAP_GP_STS:                        /* write one to clear */
+        f->reg[off >> 2] &= ~(uint32_t)val;
+        bcm_fap_irq(f);
+        return;
+    case FAP_DQM_NE_IRQ_STS:
+        f->reg[off >> 2] &= ~(uint32_t)val;
+        bcm_fap_irq(f);
+        return;
+    case FAP_MBOX_IN:
+        f->reg[off >> 2] = val;
+        f->reg[FAP_GP_STS / 4] |= FAP_GP_MBOX_IN;
+        bcm_fap_irq(f);
+        return;
+    case FAP_MBOX_OUT:
+        f->reg[off >> 2] = val;
+        f->reg[FAP_GP_STS / 4] |= FAP_GP_MBOX_OUT;
+        bcm_fap_irq(f);
+        return;
+    case FAP_IRQ_4KE_STS:
+    case FAP_IRQ_MIPS_STS:
+    case FAP_DQM_NE_STS:
+        return;                 /* they follow gp_status and the queues */
+    }
+    f->reg[off >> 2] = val;
+    bcm_fap_irq(f);
+}
+
+static const MemoryRegionOps bcm_fap_ops = {
+    .read = bcm_fap_read,
+    .write = bcm_fap_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+static void bcm_fap_cpu_reset(void *opaque)
+{
+    BcmFap *f = opaque;
+    CPUState *cs = CPU(f->cpu);
+    CPUMIPSState *env = &f->cpu->env;
+
+    cpu_reset(cs);
+    /*
+     * The 4KE has a fixed mapping MMU: kseg2 and kseg3 reach the physical
+     * address they name, which is where its own block is, and useg the
+     * address plus 1 GiB. QEMU takes every segment from SegCtl whatever the
+     * MMU, so say it there: PA 6 and 7 for kseg2 and kseg3, 2 and 3 for
+     * useg, none of them mapped.
+     */
+    env->CP0_SegCtl0 = (0x0c00u << 16) | 0x0e00u;
+    env->CP0_SegCtl2 = (0x0400u << 16) | 0x0600u;
+    env->CP0_PRid = BCM_FAP_PRID;
+    /*
+     * The firmware puts its stack in the data scratchpad and looks for it in
+     * Config: without the bit it leaves the stack pointer at 0 and takes an
+     * address error on its first push. It then maps the scratchpad at 0 with
+     * the ErrCtl.SPR tag write (mips-4ke-dspram.patch).
+     */
+    env->CP0_Config0 |= BCM_FAP_CONFIG_DSP;
+    cs->halted = 1;
+    f->running = false;
+}
+
+static void bcm_fap_run(BcmFap *f, bool run)
+{
+    CPUState *cs = CPU(f->cpu);
+
+    if (run == f->running) {
+        return;
+    }
+    f->running = run;
+    if (run) {
+        cs->halted = 0;
+        cpu_resume(cs);
+    } else {
+        cs->halted = 1;
+    }
+    qemu_cpu_kick(cs);
+}
+
+/* PERF + 0x2c: bit 24 + n holds processor n out of reset */
+static uint64_t bcm_fap_reset_read(void *opaque, hwaddr off, unsigned size)
+{
+    return *(uint32_t *)opaque;
+}
+
+static void bcm_fap_reset_write(void *opaque, hwaddr off, uint64_t val,
+                                unsigned size)
+{
+    int i;
+
+    *(uint32_t *)opaque = val;
+    for (i = 0; i < BCM_FAP_NUM; i++) {
+        if (bcm_faps[i]) {
+            bcm_fap_run(bcm_faps[i], !!(val & (1u << (BCM_FAP_RESET_BIT + i))));
+        }
+    }
+}
+
+static const MemoryRegionOps bcm_fap_reset_ops = {
+    .read = bcm_fap_reset_read,
+    .write = bcm_fap_reset_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+};
+
+static void bcm_fap_init(MemoryRegion *sysmem, MachineState *machine)
+{
+    MemoryRegion *rst = g_new0(MemoryRegion, 1);
+    int i;
+
+    if (machine->smp.max_cpus < BCM_FAP_NUM + 1) {
+        warn_report("bcm63268: -smp %d leaves no room for the forwarding "
+                    "processors", machine->smp.max_cpus);
+        return;
+    }
+
+    for (i = 0; i < BCM_FAP_NUM; i++) {
+        BcmFap *f = g_new0(BcmFap, 1);
+        g_autofree char *name = g_strdup_printf("bcm63268.fap%d", i);
+        hwaddr ubus = BCM_FAP_UBUS + i * BCM_FAP_STEP;
+        hwaddr smi = BCM_FAP_SMI + i * BCM_FAP_STEP;
+        DeviceState *cpu;
+        Clock *clk;
+        int w;
+
+        f->idx = i;
+        bcm_faps[i] = f;
+
+        memory_region_init(&f->block, NULL, name, BCM_FAP_BLOCK_SZ);
+        memory_region_init_io(&f->regs, NULL, &bcm_fap_ops, f, name,
+                              BCM_FAP_REGS_SZ);
+        memory_region_add_subregion(&f->block, BCM_FAP_REGS, &f->regs);
+        memory_region_init_ram(&f->qsm, NULL,
+                               g_strdup_printf("%s.qsm", name),
+                               BCM_FAP_QSM_SZ, &error_fatal);
+        memory_region_add_subregion(&f->block, BCM_FAP_QSM, &f->qsm);
+        memory_region_init_ram(&f->psm, NULL,
+                               g_strdup_printf("%s.psm", name),
+                               BCM_FAP_PSM_SZ, &error_fatal);
+        memory_region_add_subregion(&f->block, BCM_FAP_PSM, &f->psm);
+
+        /* the host reaches the block over UBUS and over the SMI bus */
+        memory_region_init_alias(&f->host[0], NULL, name, &f->block, 0,
+                                 BCM_FAP_BLOCK_SZ);
+        memory_region_add_subregion_overlap(sysmem, ubus, &f->host[0], 2);
+        memory_region_init_alias(&f->host[1], NULL, name, &f->block, 0,
+                                 BCM_FAP_BLOCK_SZ);
+        memory_region_add_subregion_overlap(sysmem, smi, &f->host[1], 2);
+
+        /* what the core sees: the host's map, its block, its PSM port */
+        memory_region_init(&f->space, NULL, name, UINT64_MAX);
+        memory_region_init_alias(&f->sys, NULL, name, sysmem, 0, UINT64_MAX);
+        memory_region_add_subregion_overlap(&f->space, 0, &f->sys, 0);
+        memory_region_init_alias(&f->blk_4ke, NULL, name, &f->block, 0,
+                                 BCM_FAP_BLOCK_SZ);
+        memory_region_add_subregion_overlap(&f->space, BCM_FAP_4KE_BLOCK,
+                                            &f->blk_4ke, 2);
+        memory_region_init_alias(&f->psm_4ke, NULL, name, &f->psm, 0,
+                                 BCM_FAP_PSM_SZ);
+        memory_region_add_subregion_overlap(&f->space, BCM_FAP_4KE_PSM,
+                                            &f->psm_4ke, 2);
+        memory_region_init_ram(&f->dspram, NULL,
+                               g_strdup_printf("%s.dspram", name),
+                               BCM_FAP_DSPRAM_SZ, &error_fatal);
+        memory_region_add_subregion(&f->space, BCM_FAP_4KE_DSPRAM, &f->dspram);
+        for (w = 0; w < 2; w++) {
+            memory_region_init_alias(&f->xlat[w], NULL, name, sysmem, 0,
+                                     BCM_FAP_BLOCK_SZ);
+        }
+
+        clk = clock_new(OBJECT(machine), name);
+        clock_set_hz(clk, BCM_FAP_HZ);
+        cpu = DEVICE(object_new(BCM_FAP_CPU));
+        object_property_set_link(OBJECT(cpu), "memory", OBJECT(&f->space),
+                                 &error_abort);
+        qdev_connect_clock_in(cpu, "clk-in", clk);
+        qdev_realize(cpu, NULL, &error_abort);
+        f->cpu = MIPS_CPU(cpu);
+        f->cpu->spram_size = BCM_FAP_DSPRAM_SZ;
+        f->cpu->spram_mem = BCM_FAP_4KE_DSPRAM;
+        cpu_mips_irq_init_cpu(f->cpu);
+        cpu_mips_clock_init(f->cpu);
+        qemu_register_reset(bcm_fap_cpu_reset, f);
+    }
+
+    memory_region_init_io(rst, NULL, &bcm_fap_reset_ops, g_new0(uint32_t, 1),
+                          "bcm63268.fap-reset", 4);
+    memory_region_add_subregion_overlap(sysmem, BCM_PERIPH_BASE + BCM_FAP_RESET,
+                                        rst, 3);
+}
+
 static void bcm63268_init(MachineState *machine)
 {
     MemoryRegion *sysmem = get_system_memory();
@@ -661,6 +1106,7 @@ static void bcm63268_init(MachineState *machine)
     bcm63268_periph(bcm_regs(sysmem, "bcm63268.regs", BCM_PERIPH_BASE,
                              64 * KiB, 0));
     bcm_nand_init(sysmem, cpu);
+    bcm_fap_init(sysmem, machine);
     bcm_io(sysmem, &bcm_nand_intr_ops, NULL, "bcm63268.nand-intr",
            BCM_PERIPH_BASE + BCM_NAND_INTR, 4);
     bcm_io(sysmem, &bcm_iudma_ops, g_new0(BcmIudma, 1),
@@ -709,6 +1155,10 @@ static void bcm63268_machine_init(MachineClass *mc)
     mc->default_cpu_type = MIPS_CPU_TYPE_NAME("4KEcR1");
     mc->default_ram_size = 128 * MiB;
     mc->default_ram_id = "bcm63268.ddr";
+    /* the main CPU and the two forwarding processors */
+    mc->default_cpus = BCM_FAP_NUM + 1;
+    mc->min_cpus = 1;
+    mc->max_cpus = BCM_FAP_NUM + 1;
 }
 
 DEFINE_MACHINE("bcm63268", bcm63268_machine_init)
