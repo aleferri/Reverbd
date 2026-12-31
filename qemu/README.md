@@ -15,6 +15,8 @@ It is for QEMU 8.2.2, Ubuntu's source (`qemu_8.2.2+ds.orig.tar.xz`):
 
     tar xf qemu_8.2.2+ds.orig.tar.xz && cd qemu-8.2.2
     patch -p1 < qemu-8.2.2.patch
+    patch -p1 < bmips-cp0-reg22.patch
+    patch -p1 < mips-4ke-dspram.patch
     cp bcm_board_link.c bcm_board.c bcm_soc_board.c hw/misc/
     cp bcm_board_link.h bcm_soc_board.h include/hw/misc/
     cp bcm63178.c bcm_dongle.c hw/arm/

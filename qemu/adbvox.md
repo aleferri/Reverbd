@@ -45,14 +45,39 @@ one modelled CPU does not have, and `__cpu_up()` waits for it without a
 timeout.
 
 What runs then is the gateway's own userspace: `/rdinit` and the Jungo and
-Broadcom modules it loads, klog, pppoa and pppos, BPM, ingress QoS. It
-stops in the FAP driver, which waits on a forwarding processor's boot word
-at 0x10c01bfc with interrupts off, so the jiffies its timeout reads never
-move. Stubbing that word ready for both processors takes the boot further:
-OpenRG's `one_module` loads with the operator's licence key, and then the
-Ethernet driver asks the FAP's PSM for its buffer descriptors, finds
-nothing there and leaves the device uninitialised. The two 4KE forwarding
-cores want modelling, not a stub.
+Broadcom modules it loads, klog, pppoa and pppos, BPM, ingress QoS, and
+OpenRG's `one_module` with the operator's licence key. The FAP driver
+leaves its firmware in DDR, points a forwarding processor's address
+translators at it and releases the core, and the firmware answers on the
+mailbox and brings its queues up; the Ethernet driver then gets its
+buffer descriptors out of the PSM and both channels come up. The switch,
+`wl`, the ATM and DSL drivers, the voice stack and IPsec load after it,
+the UBIFS volumes mount and the network interfaces are configured.
+
+It ends in OpenRG's own process, which takes a null pointer in
+`libusb-1.0.so`: the machine has no USB host, so the controllers the BSP
+expects at `0000:00:09.0` and `0000:00:0a.0` time out, and the voice
+module's `insmod` has already oopsed waking a thread its DSP never
+started. Init dies and the kernel reboots.
+
+## The forwarding processors
+
+Each FAP is a 4KE of its own, modelled in `bcm63268.c`: the block the
+host sees over UBUS and over the SMI bus, QSM and PSM, the control
+registers (mailboxes, interrupts, the two DDR address translators, the
+soft resets) and the DQM, the 32 hardware queues the two sides pass
+tokens through.
+
+The core's data scratchpad is the one thing the machine cannot keep to
+itself. The firmware maps it at 0 with the ErrCtl.SPR tag write and puts
+its stack there, while an instruction fetch at the same addresses is the
+bus's and reaches the firmware image, which the low translator shows at 0
+as well as at the boot address: that is where the exception vectors it
+takes at 0x80000180 come from. QEMU has no scratchpad, so
+`mips-4ke-dspram.patch` gives the MIPS core one the board sizes and
+places, and the TLB fill sends data to it and leaves the fetch alone.
+Without it the firmware runs until the first interrupt and then takes a
+reserved instruction on the 0xdeadbeef it wrote over its own vectors.
 
 ## The kernel
 
@@ -109,12 +134,15 @@ CFE reads back after every block included (`bcm63268.c`).
 
 - The machine is the D6220's: the 2.6.21 kernel's clock/PLL waits are not
   confirmed against its BPCM model.
-- The boot ends in the FAP driver's handshake with the forwarding
-  processors, which are not modelled.
-- From the real CFE it ends earlier, in `__cpu_up()`: TP1 is not modelled
+- There is no USB host, and OpenRG's process dies on it.
+- The FAP's own DMA engine and its DMA status register are not modelled,
+  so the firmware's result-FIFO waits fall through on nothing. The queues
+  carry tokens, which is as far as the Ethernet path has been taken.
+- The voice DSP is not modelled; its module oopses the kernel.
+- From the real CFE the boot ends in `__cpu_up()`: TP1 is not modelled
   and the command line that would say `maxcpus=1` is RGLoader's, not CFE's,
   so the chain cannot be told to skip it from outside.
-- The NAND controller is read-only: a page read into the cache, the chip
-  id, the spare and the two configuration registers. Erase and program are
-  not modelled. UBI attaches and the root mounts off it, but anything the
-  gateway writes to its flash will not.
+- The NAND controller reads, programs and erases, but its spare area is
+  synthesised: the cleanmarker CFE wants and erased bytes everywhere else.
+  What the gateway writes to a spare is dropped, and what it programs is
+  kept in memory, not in the dump.
