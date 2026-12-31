@@ -79,7 +79,7 @@ diff -ruN a/hw/char/meson.build b/hw/char/meson.build
 diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 --- a/hw/mips/Kconfig
 +++ b/hw/mips/Kconfig
-@@ -4,6 +4,34 @@
+@@ -4,6 +4,37 @@
      select ISA_SUPERIO
      select PIIX
  
@@ -110,6 +110,9 @@ diff -ruN a/hw/mips/Kconfig b/hw/mips/Kconfig
 +    select UNIMP
 +    select BCM63XX_UART
 +    select BCM63268_PCIE
++    select USB_OHCI
++    select USB_EHCI_SYSBUS
++    select USB_STORAGE_CLASSIC
 +
  config MIPSSIM
      bool

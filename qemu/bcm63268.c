@@ -66,7 +66,12 @@
 #define BCM_CPU_HZ          400000000
 
 /* Internal interrupts, the kernel's numbers less INTERNAL_ISR_TABLE_OFFSET */
+#define BCM_EHCI            0x10002500
+#define BCM_OHCI            0x10002600
+#define BCM_USB_WINDOW_SZ   0x100
 #define BCM_IRQ_UART        5
+#define BCM_IRQ_OHCI        9
+#define BCM_IRQ_EHCI        10
 #define BCM_IRQ_PCIE_RC     40
 #define BCM_IRQS            128
 
@@ -573,6 +578,96 @@ static void bcm_nand_init(MemoryRegion *sysmem, MIPSCPU *cpu)
     memory_region_add_subregion_overlap(sysmem, BCM_PERIPH_BASE + BCM_NAND_REGS,
                                          &s->mr, 2);
     bcm_nand_window(sysmem, s);
+}
+
+/*
+ * The on-chip USB 2.0 host: an EHCI at 0x10002500 and an OHCI at
+ * 0x10002600, standard controllers the gateway's ehci-hcd and ohci-hcd
+ * drive as the on-chip PCI functions 0000:00:0a.0 and 0000:00:09.0, whose
+ * BARs the BSP pins to these addresses. USBH_PRIV at 0x10002700 stays in
+ * the peripheral read-back page, which the host's init only writes.
+ *
+ * The chip is big-endian and the firmware reaches the controllers
+ * big-endian, what the USBH_PRIV swap bits set up on the hardware, while
+ * QEMU models their registers little-endian: each goes through a
+ * big-endian bridge that forwards every access to the controller's own
+ * address space at the matching little-endian width. The bridge window is
+ * 0x100, so the EHCI's 4 KiB region does not shadow the OHCI or USBH_PRIV.
+ *
+ * Without a host the gateway's userspace dies in libusb, which finds no
+ * bus where the BSP says there is one.
+ */
+static uint64_t bcm_usb_be_read(void *opaque, hwaddr off, unsigned size)
+{
+    AddressSpace *as = opaque;
+
+    switch (size) {
+    case 1:
+        return address_space_ldub(as, off, MEMTXATTRS_UNSPECIFIED, NULL);
+    case 2:
+        return address_space_lduw_le(as, off, MEMTXATTRS_UNSPECIFIED, NULL);
+    default:
+        return address_space_ldl_le(as, off, MEMTXATTRS_UNSPECIFIED, NULL);
+    }
+}
+
+static void bcm_usb_be_write(void *opaque, hwaddr off, uint64_t val,
+                             unsigned size)
+{
+    AddressSpace *as = opaque;
+
+    switch (size) {
+    case 1:
+        address_space_stb(as, off, val, MEMTXATTRS_UNSPECIFIED, NULL);
+        break;
+    case 2:
+        address_space_stw_le(as, off, val, MEMTXATTRS_UNSPECIFIED, NULL);
+        break;
+    default:
+        address_space_stl_le(as, off, val, MEMTXATTRS_UNSPECIFIED, NULL);
+        break;
+    }
+}
+
+static const MemoryRegionOps bcm_usb_be_ops = {
+    .read = bcm_usb_be_read,
+    .write = bcm_usb_be_write,
+    .endianness = DEVICE_BIG_ENDIAN,
+    .valid.min_access_size = 1,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 1,
+    .impl.max_access_size = 4,
+};
+
+static void bcm_usb_bridge(MemoryRegion *sysmem, hwaddr base, DeviceState *dev,
+                           const char *name)
+{
+    MemoryRegion *ctrl = sysbus_mmio_get_region(SYS_BUS_DEVICE(dev), 0);
+    AddressSpace *as = g_new0(AddressSpace, 1);
+    MemoryRegion *mr = g_new(MemoryRegion, 1);
+
+    address_space_init(as, ctrl, name);
+    memory_region_init_io(mr, NULL, &bcm_usb_be_ops, as, name,
+                          BCM_USB_WINDOW_SZ);
+    memory_region_add_subregion_overlap(sysmem, base, mr, 1);
+}
+
+static void bcm63268_usb(MemoryRegion *sysmem, DeviceState *intc)
+{
+    DeviceState *ehci, *ohci;
+
+    ehci = qdev_new("bcm63xx-ehci");
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(ehci), &error_fatal);
+    bcm_usb_bridge(sysmem, BCM_EHCI, ehci, "bcm63268.ehci");
+    sysbus_connect_irq(SYS_BUS_DEVICE(ehci), 0,
+                       qdev_get_gpio_in(intc, BCM_IRQ_EHCI));
+
+    ohci = qdev_new("sysbus-ohci");
+    qdev_prop_set_uint32(ohci, "num-ports", 1);
+    sysbus_realize_and_unref(SYS_BUS_DEVICE(ohci), &error_fatal);
+    bcm_usb_bridge(sysmem, BCM_OHCI, ohci, "bcm63268.ohci");
+    sysbus_connect_irq(SYS_BUS_DEVICE(ohci), 0,
+                       qdev_get_gpio_in(intc, BCM_IRQ_OHCI));
 }
 
 static void bcm63268_periph(void *page)
@@ -1160,6 +1255,8 @@ static void bcm63268_init(MachineState *machine)
         sysbus_mmio_get_region(SYS_BUS_DEVICE(uart), 0), 1);
     sysbus_connect_irq(SYS_BUS_DEVICE(uart), 0,
                        qdev_get_gpio_in(intc, BCM_IRQ_UART));
+
+    bcm63268_usb(sysmem, intc);
 
     pcie = qdev_new(TYPE_BCM63268_PCIE_HOST);
     sysbus_realize_and_unref(SYS_BUS_DEVICE(pcie), &error_fatal);
