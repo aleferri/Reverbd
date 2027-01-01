@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The TG582n's 8 MiB SPI flash for the bcm6328 board.
 
-    flash.py BANK ROOTFS RIP OUT
+    flash.py BANK ROOTFS RIP OUT [BOOT]
 
 BANK is the firmware's bank as Decrypt-Firmware's dec leaves it (the file
 before the squashfs, "...B4"): its six-byte "MUTE" header, then what the
@@ -13,8 +13,10 @@ compression 1 and the magic as the firmware has it. Its decoder keeps the
 smallest dictionary it has seen and refuses a block that asks for more, so
 the metadata blocks' headers name the data blocks' dictionary, the block
 size, as in the firmware's own image. RIP, if not "-", is the
-128 KiB of RIP2 at 0x20000 (rip.py). The bootloader's 128 KiB at 0 stay
-erased.
+128 KiB of RIP2 at 0x20000 (rip.py). BOOT, if given, is the bootloader: a
+dump of the gateway's flash, or of its first 128 KiB, whose first 128 KiB go
+at 0. With it the machine boots as the gateway does, from its reset vector;
+without it those 128 KiB stay erased and the machine needs -kernel.
 """
 import struct
 import sys
@@ -56,6 +58,7 @@ def metadata_dict(sq):
 
 def main():
     bank, rootfs, rip, out = sys.argv[1:5]
+    boot = sys.argv[5] if len(sys.argv) > 5 else '-'
     data = open(bank, 'rb').read()
     if data[1:5] != b'MUTE':
         sys.exit('%s: not dec\'s bank' % bank)
@@ -78,6 +81,12 @@ def main():
         if len(r) != BANK - RIP:
             sys.exit('%s: %d bytes, not 128 KiB' % (rip, len(r)))
         img[RIP:BANK] = r
+    if boot != '-':
+        b = open(boot, 'rb').read()
+        if len(b) < RIP:
+            sys.exit('%s: %d bytes, the bootloader has %d' %
+                     (boot, len(b), RIP))
+        img[:RIP] = b[:RIP]
     open(out, 'wb').write(img)
 
 

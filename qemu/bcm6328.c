@@ -13,12 +13,18 @@
  * The SPI flash's read window at 0x18000000 is its array, which the image
  * fills (-device loader).
  *
- * The kernel is loaded from its ELF and started as the Thomson bootloader
- * starts it: a0 argc, a1 argv, a word of -append each, which the kernel
- * adds to its own command line (memsize=, the RAM's size, among them), and
- * the bootloader's parameters, "name=value" strings ending in an empty
- * one, behind the word "BLPM" at 0x0000fff8 and their address at
+ * With -kernel the kernel is loaded from its ELF and started as the Thomson
+ * bootloader starts it: a0 argc, a1 argv, a word of -append each, which the
+ * kernel adds to its own command line (memsize=, the RAM's size, among
+ * them), and the bootloader's parameters, "name=value" strings ending in an
+ * empty one, behind the word "BLPM" at 0x0000fff8 and their address at
  * 0x0000fffc (the machine's blparams, space-separated).
+ *
+ * Without it the CPU starts at its reset vector and the bootloader in the
+ * flash runs: the flash answers at 0x1fc00000 as well as in its window, the
+ * CBR answers where the BMIPS leaves it at reset as well as where the
+ * bootloader moves it, and the DRAM wraps, which is how the bootloader
+ * sizes it.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -71,7 +77,12 @@
 #define BCM_PCIE_WINDOW     0x10f00000
 #define BCM_PCIE_WINDOW_SZ  0x00100000
 #define BCM_FLASH_WINDOW    0x18000000
+#define BCM_FLASH_BOOT      0x1fc00000
+#define BCM_FLASH_BOOT_SZ   0x00400000
+#define BCM_BOOT_CBR        0x1fa00000
 #define BCM_CBR             0x1f400000
+/* the memory controller's decode, up to the peripherals */
+#define BCM_DRAM_DECODE     0x10000000
 #define BCM_BLPM            0x0000fff8
 
 #define BMIPS4350_PRID      0x0002a075
@@ -501,19 +512,64 @@ static void bcm6328_cpu_reset(void *opaque)
     env->CP0_PRid = BMIPS4350_PRID;
     /* kseg3 unmapped, physical 0 */
     env->CP0_SegCtl0 &= ~0xffffULL;
+    if (!boot->entry) {
+        /* the flash's bootloader: the CPU starts at its reset vector */
+        return;
+    }
     env->active_tc.PC = (int32_t)boot->entry;
     env->active_tc.gpr[4] = boot->argc;
     env->active_tc.gpr[5] = (int32_t)(0x80000000 | boot->argv);
 }
 
-static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
-                      uint64_t size, int prio)
+static MemoryRegion *bcm_ram(MemoryRegion *sysmem, const char *name,
+                             hwaddr base, uint64_t size, int prio)
 {
     MemoryRegion *mr = g_new(MemoryRegion, 1);
 
     memory_region_init_ram(mr, NULL, name, size, &error_fatal);
     memory_region_add_subregion_overlap(sysmem, base, mr, prio);
-    return memory_region_get_ram_ptr(mr);
+    return mr;
+}
+
+static void *bcm_regs(MemoryRegion *sysmem, const char *name, hwaddr base,
+                      uint64_t size, int prio)
+{
+    return memory_region_get_ram_ptr(bcm_ram(sysmem, name, base, size, prio));
+}
+
+/*
+ * The boot flash answers at the CPU's reset vector as well as in its
+ * window: the bootloader's first three instructions run there and jump into
+ * the window, where the rest of it runs.
+ */
+static void bcm_flash_boot(MemoryRegion *sysmem, MemoryRegion *flash)
+{
+    MemoryRegion *mr = g_new(MemoryRegion, 1);
+
+    memory_region_init_alias(mr, NULL, "bcm6328.flash-boot", flash, 0,
+                             BCM_FLASH_BOOT_SZ);
+    memory_region_add_subregion_overlap(sysmem, BCM_FLASH_BOOT, mr, 1);
+}
+
+/*
+ * The DRAM answers across the controller's decode, wrapping every ram_size.
+ * The bootloader's memory configurations are a table of four, each with its
+ * CSEND; it takes the first whose size it can confirm, by writing at every
+ * power of two from 256 bytes up to half that size and watching address 0
+ * for the wrap that says the part is smaller. Without the wrap it would
+ * take the largest, 256 MiB, whatever the machine has.
+ */
+static void bcm_dram_wrap(MemoryRegion *sysmem, MemoryRegion *ram)
+{
+    uint64_t size = memory_region_size(ram);
+    hwaddr at;
+
+    for (at = size; at + size <= BCM_DRAM_DECODE; at += size) {
+        MemoryRegion *mr = g_new(MemoryRegion, 1);
+
+        memory_region_init_alias(mr, NULL, "bcm6328.ddr-wrap", ram, 0, size);
+        memory_region_add_subregion(sysmem, at, mr);
+    }
 }
 
 typedef struct BcmButton {
@@ -745,8 +801,7 @@ static uint32_t bcm6328_load(MachineState *machine)
     long size;
 
     if (!machine->kernel_filename) {
-        error_report("bcm6328: -kernel vmlinux is needed");
-        exit(1);
+        return 0;
     }
     size = load_elf(machine->kernel_filename, NULL, cpu_mips_kseg0_to_phys,
                     NULL, &entry, NULL, NULL, NULL, 1, EM_MIPS, 1, 0);
@@ -889,7 +944,7 @@ static void bcm6328_init(MachineState *machine)
     MIPSCPU *cpu;
     BcmBoot *boot;
     DeviceState *intc, *uart, *pcie;
-    MemoryRegion *hsspi_mr, *timers_mr, *switch_mr;
+    MemoryRegion *hsspi_mr, *timers_mr, *switch_mr, *flash;
     BcmHsSpi *hsspi;
 
     cpuclk = clock_new(OBJECT(machine), "cpu-refclk");
@@ -899,18 +954,26 @@ static void bcm6328_init(MachineState *machine)
     cpu_mips_clock_init(cpu);
 
     memory_region_add_subregion(sysmem, 0, machine->ram);
+    bcm_dram_wrap(sysmem, machine->ram);
 
     create_unimplemented_device("bcm6328.periph", BCM_PERIPH_BASE,
                                 16 * MiB);
     bcm6328_periph(bcm_regs(sysmem, "bcm6328.regs", BCM_PERIPH_BASE,
                             64 * KiB, 0), machine->ram_size, bms->press);
     hsspi = g_new0(BcmHsSpi, 1);
-    hsspi->flash = bcm_regs(sysmem, "bcm6328.flash-window", BCM_FLASH_WINDOW,
-                            FLASH_SIZE, 0);
+    flash = bcm_ram(sysmem, "bcm6328.flash-window", BCM_FLASH_WINDOW,
+                    FLASH_SIZE, 0);
+    hsspi->flash = memory_region_get_ram_ptr(flash);
+    bcm_flash_boot(sysmem, flash);
     hsspi_mr = g_new(MemoryRegion, 1);
     memory_region_init_io(hsspi_mr, NULL, &bcm_hsspi_ops, hsspi,
                           "bcm6328.hsspi", 0x1000);
     memory_region_add_subregion_overlap(sysmem, BCM_HSSPI, hsspi_mr, 1);
+    /*
+     * The CBR where the BMIPS leaves it at reset: the bootloader reads and
+     * writes it there before it moves the CBR to 0xff400000
+     */
+    bcm_regs(sysmem, "bcm6328.boot-cbr", BCM_BOOT_CBR, 64 * KiB, 0);
     bcm_regs(sysmem, "bcm6328.cbr", BCM_CBR, 64 * KiB, 0);
     /*
      * The second CBR page: the kernel's BcmPwrMngt (linux_appl's power
@@ -964,8 +1027,10 @@ static void bcm6328_init(MachineState *machine)
     boot = g_new0(BcmBoot, 1);
     boot->cpu = cpu;
     boot->entry = bcm6328_load(machine);
-    boot->argv = bcm6328_argv(machine, &boot->argc);
-    bcm6328_blparams(bms->blparams);
+    if (boot->entry) {
+        boot->argv = bcm6328_argv(machine, &boot->argc);
+        bcm6328_blparams(bms->blparams);
+    }
     qemu_register_reset(bcm6328_cpu_reset, boot);
 }
 

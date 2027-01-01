@@ -7,7 +7,10 @@
 #
 #   run.sh VMLINUX FLASH DIR MMIOTRACE [boardd options]
 #
-# VMLINUX from kernel.py, FLASH from flash.py. DEVID is the PCI device ID,
+# VMLINUX from kernel.py, or "-" to run the bootloader in the flash, which
+# flash.py then has to have put there (its BOOT): it sizes the RAM and
+# starts the kernel itself, and MEMSIZE is not used. FLASH from flash.py.
+# DEVID is the PCI device ID,
 # 0x4358 (the 43227) by default, SUBSYS the subsystem's, 0x103c:0x182c (the
 # HP card whose capture and SROM the board takes), REV the revision, 0; BAR
 # the size of BAR0, 0x4000. RAM is the board's, 128M by default (with the
@@ -54,9 +57,11 @@ done
 USBOPT=
 [ -z "${USB:-}" ] || USBOPT="-drive if=none,id=usb0,file=$USB,format=raw -device usb-storage,drive=usb0,removable=on"
 
+KERNELOPT="-kernel $VMLINUX -append memsize=$MEMSIZE"
+[ "$VMLINUX" != - ] || KERNELOPT=
+
 timeout "${TIMEOUT:-1800}" "$QEMU" -M "bcm6328${PRESS:+,press=$PRESS}" -m "$RAM" -nographic \
-	-icount shift=1,sleep=off -kernel "$VMLINUX" \
-	-append "memsize=$MEMSIZE" -nic "$NET" \
+	-icount shift=1,sleep=off $KERNELOPT -nic "$NET" \
 	-device "loader,file=$FLASH,addr=0x18000000,force-raw=on" \
 	-device "bcm-board,socket=$SOCK,bus=pcie0,$BOARD" \
 	$USBOPT \

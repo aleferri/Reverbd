@@ -58,7 +58,10 @@ boots out of the flash's JFFS2, `adbvox.md` and `adbvox/`.
 `bcm6328` is the Technicolor TG582n's SoC with its HS SPI flash and the
 same PCIe host at the BCM6328's addresses (`window-base`, `bar0-swap`), on
 which the gateway's own firmware boots from the flash and its `nmon.ko`'s
-`wl` drives a board behind it (`bus=pcie0`): `tg582n.md` and `tg582n/`. Its
+`wl` drives a board behind it (`bus=pcie0`): `tg582n.md` and `tg582n/`.
+Given a dump with the gateway's own bootloader in it, and no `-kernel`, the
+machine starts at its reset vector and that bootloader brings the kernel up
+itself. Its
 on-chip USB 2.0 host (`bcm63xx_ehci.c` with QEMU's `sysbus-ohci`) lets the
 firmware enumerate a `usb-storage` stick, which the gateway mounts and
 serves over SMB. Its switch's MAC (`bcm63xx_enetsw.c`, the IUDMA engine)
