@@ -619,6 +619,13 @@ static void bcm6328_periph(void *page, uint64_t ram_size, const char *press)
     bcm6328_buttons(page + (BCM_GPIO_DATA - BCM_PERIPH_BASE), press);
     stl_be_p(page + 0x0000, BCM6328_REV_ID);
     stl_be_p(page + (BCM_MISC - BCM_PERIPH_BASE) + 0x240, BCM_STRAP_PLL);
+    /*
+     * The OTP's bit 9 says TP1 is fused off, as it is on the gateway: its
+     * bootloader prints "Multicore disable" and its kernel comes up SMP=0.
+     * Clear, a CFE's boot ROM starts TP1 through CP0 22 sel 2 and waits on
+     * CP0 31 for it
+     */
+    stl_be_p(page + 0x062c, 1 << 9);
     /* CSEND: the RAM's end in 16 MiB */
     stl_be_p(page + (BCM_MEMC - BCM_PERIPH_BASE) + 0x08, ram_size >> 24);
 }
