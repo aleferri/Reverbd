@@ -89,6 +89,8 @@
 #define BCM6328_REV_ID      (0x6328 << 16 | 0xb0)
 /* MISC_STRAP_BUS: the MIPS PLL's divider, 7 (320 MHz) */
 #define BCM_STRAP_PLL       (7 << 7)
+/* the strap's boot select: the serial flash, not the NAND */
+#define BCM_STRAP_SERIAL    (1 << 18)
 #define BCM_CPU_HZ          320000000
 
 /* Internal interrupts, the kernel's numbers less INTERNAL_ISR_TABLE_OFFSET */
@@ -618,7 +620,8 @@ static void bcm6328_periph(void *page, uint64_t ram_size, const char *press)
 {
     bcm6328_buttons(page + (BCM_GPIO_DATA - BCM_PERIPH_BASE), press);
     stl_be_p(page + 0x0000, BCM6328_REV_ID);
-    stl_be_p(page + (BCM_MISC - BCM_PERIPH_BASE) + 0x240, BCM_STRAP_PLL);
+    stl_be_p(page + (BCM_MISC - BCM_PERIPH_BASE) + 0x240,
+             BCM_STRAP_PLL | BCM_STRAP_SERIAL);
     /*
      * The OTP's bit 9 says TP1 is fused off, as it is on the gateway: its
      * bootloader prints "Multicore disable" and its kernel comes up SMP=0.
@@ -974,7 +977,7 @@ static void bcm6328_init(MachineState *machine)
     bcm_flash_boot(sysmem, flash);
     hsspi_mr = g_new(MemoryRegion, 1);
     memory_region_init_io(hsspi_mr, NULL, &bcm_hsspi_ops, hsspi,
-                          "bcm6328.hsspi", 0x1000);
+                          "bcm6328.hsspi", BCM_MISC - BCM_HSSPI);
     memory_region_add_subregion_overlap(sysmem, BCM_HSSPI, hsspi_mr, 1);
     /*
      * The CBR where the BMIPS leaves it at reset: the bootloader reads and
